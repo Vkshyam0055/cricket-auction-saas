@@ -1,11 +1,15 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../utils/apiClient';
 import ImageCropperModal from '../components/ImageCropperModal';
 import { uploadImageToCloudinary } from '../utils/cloudinaryUpload';
+import { TournamentContext } from '../context/TournamentContext';
+import { usePlayerExport } from '../hooks/usePlayerExport';
+import PlayerExportMenu from '../components/manage-players/PlayerExportMenu';
 
 function ManagePlayers() {
   const navigate = useNavigate();
+  const { tournament } = useContext(TournamentContext);
   const [players, setPlayers] = useState([]);
   const [teams, setTeams] = useState([]);
 
@@ -438,6 +442,8 @@ function ManagePlayers() {
     });
   }, [players, activeTab, searchQuery, teams]);
 
+  const { exportPlayers, isExporting } = usePlayerExport({ players, filteredPlayers, teams, tournament });
+
   const STATUS_TABS = [
     {
       key: 'ALL',
@@ -520,6 +526,12 @@ function ManagePlayers() {
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <PlayerExportMenu
+              filteredCount={filteredPlayers.length}
+              totalCount={players.length}
+              isExporting={isExporting}
+              onExport={exportPlayers}
+            />
             <button
               type="button"
               onClick={() => navigate('/dashboard')}
