@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { isPublicPagePath } from './publicRoutes';
 
 const SESSION_EXPIRED_EVENT = 'session-expired';
 
@@ -121,9 +122,17 @@ const buildApiUrl = (baseUrl, path) => {
   return `${normalizedBase}${requestPath}`;
 };
 
-export const apiRequest = async ({ method = 'get', path, data, params, headers = {}, skipAuthRedirect = false }) => {
+export const apiRequest = async ({
+  method = 'get',
+  path,
+  data,
+  params,
+  headers = {},
+  skipAuthRedirect = false,
+  skipAuthHeader = false
+}) => {
   let lastError = null;
-  const token = localStorage.getItem('token');
+  const token = skipAuthHeader ? null : localStorage.getItem('token');
   const requestHeaders = { ...headers };
   if (token && !requestHeaders.Authorization && !requestHeaders.authorization) {
     requestHeaders.Authorization = 'Bearer ' + token;
@@ -141,10 +150,7 @@ export const apiRequest = async ({ method = 'get', path, data, params, headers =
       // If it's a 401 and we've exhausted all candidates, clear session.
       // But don't clear it immediately, since a token might be valid locally but invalid on PROD.
       if (error?.response?.status === 401 && i === candidates.length - 1) {
-        const isPublicPage = typeof window !== 'undefined' && (
-          window.location.pathname === '/' ||
-          window.location.pathname.startsWith('/register/')
-        );
+        const isPublicPage = typeof window !== 'undefined' && isPublicPagePath(window.location.pathname);
         if (!skipAuthRedirect && !isPublicPage) {
           clearAuthSession();
         }
@@ -152,6 +158,18 @@ export const apiRequest = async ({ method = 'get', path, data, params, headers =
     }
   }
   throw lastError || new Error('No API base URL reachable');
+};
+
+export const publicApiRequest = (pathOrOptions, extraOptions = {}) => {
+  const config = typeof pathOrOptions === 'string'
+    ? { method: 'get', path: pathOrOptions, ...extraOptions }
+    : { method: 'get', ...pathOrOptions };
+
+  return apiRequest({
+    ...config,
+    skipAuthHeader: true,
+    skipAuthRedirect: true
+  });
 };
 
 export const getSocketBaseUrl = () => {

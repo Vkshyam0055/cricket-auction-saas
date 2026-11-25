@@ -1,6 +1,8 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
-import { apiRequest } from '../utils/apiClient';
+import { apiRequest, isTokenExpired } from '../utils/apiClient';
+import { isCanonicalPublicSpectatorRoute, isPublicPagePath } from '../utils/publicRoutes';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const TournamentContext = createContext();
 
 export const TournamentProvider = ({ children }) => {
@@ -11,9 +13,16 @@ export const TournamentProvider = ({ children }) => {
   const fetchTournament = useCallback(async () => {
     setLoading(true);
     try {
+      const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+      if (isCanonicalPublicSpectatorRoute(currentPath)) {
+        setTournament(null);
+        setLoading(false);
+        return;
+      }
+
       const token = localStorage.getItem('token');
       
-      if (!token) {
+      if (!token || isTokenExpired(token)) {
         setTournament(null);
         setLoading(false);
         return;
@@ -23,7 +32,11 @@ export const TournamentProvider = ({ children }) => {
       let resolvedTournament = null;
 
       try {
-        const response = await apiRequest({ path: '/api/tournament', headers });
+        const response = await apiRequest({
+          path: '/api/tournament',
+          headers,
+          skipAuthRedirect: isPublicPagePath(currentPath)
+        });
         resolvedTournament = response.data || null;
       } catch (error) {
         if (error?.response?.status === 404) {

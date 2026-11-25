@@ -24,6 +24,7 @@ export function useControlPanelSocket({
   setSelectedSquadTeam,
   configVersionRef,
   lastSyncedConfigRef,
+  hasHydratedConfigRef,
   navigate,
   configDebounceRef,
   syncLiveScreenConfig,
@@ -41,9 +42,9 @@ export function useControlPanelSocket({
   tournamentId,
 }) {
   const internalVersionRef = useRef(0);
-  const versionRef = auctionVersionRef || internalVersionRef;
 
   useEffect(() => {
+    const versionRef = auctionVersionRef || internalVersionRef;
     const token = localStorage.getItem('token');
     if (!token || !tournamentId) return;
     const socket = io(getSocketBaseUrl(), {
@@ -163,16 +164,32 @@ export function useControlPanelSocket({
 
     socket.on('liveScreenConfigSync', (data) => {
       if (!data) return;
-      setDisplayMode(data.displayMode || 'night');
-      setLayout(data.layout || 'classic');
-      setPhotoSize(data.photoSize || 'medium');
-      setScreenView(data.screenView === 'break' ? 'break' : 'live');
-      setBreakView(data.breakView || 'teams-dashboard');
-      if (data.selectedSquadTeam !== undefined) {
-        setSelectedSquadTeam(data.selectedSquadTeam);
+      const incomingVersion = Number(data.version || 0);
+      if (hasHydratedConfigRef?.current && incomingVersion < configVersionRef.current) {
+        return;
       }
-      configVersionRef.current = Number(data.version || 0);
-      lastSyncedConfigRef.current = `${data.displayMode || 'night'}|${data.layout || 'classic'}|${data.photoSize || 'medium'}|${data.screenView === 'break' ? 'break' : 'live'}|${data.breakView || 'teams-dashboard'}|${data.selectedSquadTeam !== undefined ? data.selectedSquadTeam : ''}`;
+
+      const nextDisplayMode = data.displayMode || 'night';
+      const nextLayout = data.layout || 'classic';
+      const nextPhotoSize = data.photoSize || 'medium';
+      const nextScreenView = data.screenView === 'break' ? 'break' : 'live';
+      const nextBreakView = data.breakView || 'teams-dashboard';
+      const normalizedSquadTeam = data.selectedSquadTeam
+        ? String(data.selectedSquadTeam._id || data.selectedSquadTeam)
+        : '';
+
+      if (hasHydratedConfigRef) {
+        hasHydratedConfigRef.current = true;
+      }
+      configVersionRef.current = Math.max(configVersionRef.current, incomingVersion);
+      lastSyncedConfigRef.current = `${nextDisplayMode}|${nextLayout}|${nextPhotoSize}|${nextScreenView}|${nextBreakView}|${normalizedSquadTeam}`;
+
+      setDisplayMode(nextDisplayMode);
+      setLayout(nextLayout);
+      setPhotoSize(nextPhotoSize);
+      setScreenView(nextScreenView);
+      setBreakView(nextBreakView);
+      setSelectedSquadTeam(normalizedSquadTeam);
     });
 
     socket.on('sessionExpired', () => {
@@ -202,10 +219,13 @@ export function useControlPanelSocket({
   }, [
     navigate,
     socketRef,
+    auctionVersionRef,
     setBiddingActive,
     setCurrentBid,
+    currentBidRef,
     currentPlayerRef,
     setBiddingTeam,
+    biddingTeamRef,
     setAuctionVersion,
     setHasBiddingStarted,
     setLastBidSource,
@@ -217,13 +237,28 @@ export function useControlPanelSocket({
     setScreenView,
     setBreakView,
     setSelectedSquadTeam,
+    setCurrentPlayer,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
+    setPlayerStatus,
+    playerStatusRef,
     configVersionRef,
-    lastSyncedConfigRef
-    , tournamentId
+    lastSyncedConfigRef,
+    hasHydratedConfigRef,
+    tournamentId
   ]);
 
   useEffect(() => {
     if (!socketRef.current?.connected) return;
+    if (hasHydratedConfigRef && !hasHydratedConfigRef.current) return;
+
+    const normalizedSquadTeam = selectedSquadTeam
+      ? String(selectedSquadTeam._id || selectedSquadTeam)
+      : '';
+    const nextScreenView = screenView === 'break' ? 'break' : 'live';
+    const nextKey = `${displayMode || 'night'}|${layout || 'classic'}|${photoSize || 'medium'}|${nextScreenView}|${breakView || 'teams-dashboard'}|${normalizedSquadTeam}`;
+    if (lastSyncedConfigRef.current === nextKey) return;
+
     if (configDebounceRef.current) {
       clearTimeout(configDebounceRef.current);
     }
@@ -233,9 +268,9 @@ export function useControlPanelSocket({
         displayMode,
         layout,
         photoSize,
-        screenView,
+        screenView: nextScreenView,
         breakView,
-        selectedSquadTeam,
+        selectedSquadTeam: normalizedSquadTeam,
         version: configVersionRef.current,
         updatedAtMs: Date.now()
       });
@@ -255,6 +290,8 @@ export function useControlPanelSocket({
     syncLiveScreenConfig,
     socketRef,
     configDebounceRef,
-    configVersionRef
+    configVersionRef,
+    lastSyncedConfigRef,
+    hasHydratedConfigRef
   ]);
 }

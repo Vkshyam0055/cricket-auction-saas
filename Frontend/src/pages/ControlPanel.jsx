@@ -70,12 +70,17 @@ function ControlPanel() {
 
   const [teamBidActivity, setTeamBidActivity] = useState({});
 
-  const [displayMode, setDisplayMode] = useState('night');
-  const [layout, setLayout] = useState('classic');
-  const [photoSize, setPhotoSize] = useState('medium');
-  const [screenView, setScreenView] = useState('live');
-  const [breakView, setBreakView] = useState('teams-dashboard');
-  const [selectedSquadTeam, setSelectedSquadTeam] = useState(() => localStorage.getItem('selectedSquadTeam') || '');
+  const initialScreenConfig = tournament?.liveScreenConfig;
+  const initialSquadSelection = initialScreenConfig?.selectedSquadTeam
+    ? String(initialScreenConfig.selectedSquadTeam._id || initialScreenConfig.selectedSquadTeam)
+    : (localStorage.getItem('selectedSquadTeam') || '');
+
+  const [displayMode, setDisplayMode] = useState(() => initialScreenConfig?.displayMode || 'night');
+  const [layout, setLayout] = useState(() => initialScreenConfig?.layout || 'classic');
+  const [photoSize, setPhotoSize] = useState(() => initialScreenConfig?.photoSize || 'medium');
+  const [screenView, setScreenView] = useState(() => (initialScreenConfig?.screenView === 'break' ? 'break' : 'live'));
+  const [breakView, setBreakView] = useState(() => initialScreenConfig?.breakView || 'teams-dashboard');
+  const [selectedSquadTeam, setSelectedSquadTeam] = useState(initialSquadSelection);
   const [biddingActive, setBiddingActive] = useState(false);
 
   const currentPlayerRef = useRef(currentPlayer);
@@ -104,9 +109,14 @@ function ControlPanel() {
     isAwaitingTeamRef.current = isAwaitingTeam;
   }, [isAwaitingTeam]);
 
-  const configVersionRef = useRef(0);
+  const configVersionRef = useRef(Number(initialScreenConfig?.version || 0));
   const configDebounceRef = useRef(null);
-  const lastSyncedConfigRef = useRef(null);
+  const hasHydratedConfigRef = useRef(Boolean(initialScreenConfig));
+  const lastSyncedConfigRef = useRef(
+    initialScreenConfig
+      ? `${initialScreenConfig.displayMode || 'night'}|${initialScreenConfig.layout || 'classic'}|${initialScreenConfig.photoSize || 'medium'}|${initialScreenConfig.screenView === 'break' ? 'break' : 'live'}|${initialScreenConfig.breakView || 'teams-dashboard'}|${initialSquadSelection}`
+      : null
+  );
 
   const [showResultsModal, setShowResultsModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -209,13 +219,31 @@ function ControlPanel() {
     return true;
   }, []);
 
+  const normalizeSquadSelection = useCallback((value) => {
+    if (!value) return '';
+    if (typeof value === 'object') return String(value._id || '');
+    return String(value);
+  }, []);
+
   const syncLiveScreenConfig = useCallback((nextConfig) => {
     if (!socketRef.current?.connected || !nextConfig) return;
-    const key = `${nextConfig.displayMode}|${nextConfig.layout}|${nextConfig.photoSize}|${nextConfig.screenView}|${nextConfig.breakView}|${nextConfig.selectedSquadTeam}`;
+    const normalizedSquadTeam = normalizeSquadSelection(nextConfig.selectedSquadTeam);
+    const nextScreenView = nextConfig.screenView === 'break' ? 'break' : 'live';
+    const payload = {
+      ...nextConfig,
+      displayMode: nextConfig.displayMode || 'night',
+      layout: nextConfig.layout || 'classic',
+      photoSize: nextConfig.photoSize || 'medium',
+      screenView: nextScreenView,
+      breakView: nextConfig.breakView || 'teams-dashboard',
+      selectedSquadTeam: normalizedSquadTeam
+    };
+    const key = `${payload.displayMode}|${payload.layout}|${payload.photoSize}|${payload.screenView}|${payload.breakView}|${payload.selectedSquadTeam}`;
+    hasHydratedConfigRef.current = true;
     if (lastSyncedConfigRef.current === key) return;
     lastSyncedConfigRef.current = key;
-    socketRef.current.emit('liveScreenConfigUpdate', nextConfig);
-  }, []);
+    socketRef.current.emit('liveScreenConfigUpdate', payload);
+  }, [normalizeSquadSelection]);
 
   const syncBreakSnapshot = useCallback((snapshot) => {
     if (!socketRef.current?.connected) return;
@@ -291,6 +319,7 @@ function ControlPanel() {
     setSelectedSquadTeam,
     configVersionRef,
     lastSyncedConfigRef,
+    hasHydratedConfigRef,
     navigate,
     configDebounceRef,
     syncLiveScreenConfig,
@@ -309,7 +338,6 @@ function ControlPanel() {
 
   useEffect(() => {
     if (screenView === 'break') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setBiddingActive(false);
     }
   }, [screenView]);
@@ -602,8 +630,10 @@ function ControlPanel() {
     playerStatusRef,
   });
 
+  const onKeyDownRef = useRef(null);
+
   useEffect(() => {
-    const onKeyDown = (event) => {
+    onKeyDownRef.current = (event) => {
       const tag = String(event.target?.tagName || '').toLowerCase();
       const isTypingTarget = ['input', 'textarea', 'select'].includes(tag) || event.target?.isContentEditable;
       if (isTypingTarget || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -649,10 +679,13 @@ function ControlPanel() {
         });
       }
     };
+  });
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pickRandomPlayer, finalizePlayer, handleResetBid, displayMode, layout, photoSize, breakView, selectedSquadTeam, syncLiveScreenConfig]);
+  useEffect(() => {
+    const handleKeyDown = (event) => onKeyDownRef.current?.(event);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const {
     openResultsModal,

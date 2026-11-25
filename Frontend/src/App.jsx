@@ -7,6 +7,7 @@ import AddTeam from './pages/AddTeam';
 import ManagePlayers from './pages/ManagePlayers';
 import ControlPanel from './pages/ControlPanel';
 import LiveScreen from './pages/LiveScreen';
+import PublicProjectorScreen from './pages/PublicProjectorScreen';
 import RemoteBiddingManagement from './pages/RemoteBiddingManagement';
 import RemoteBiddingPublic from './pages/RemoteBiddingPublic';
 import CreateTournament from './pages/CreateTournament';
@@ -25,18 +26,19 @@ import {
   isTokenExpired, 
   onSessionExpired, 
   apiRequest, 
-  clearAuthSession, 
   restoreSuperAdminSession, 
   clearAllAuthSessions 
 } from './utils/apiClient';
+import { isPublicSpectatorRoute } from './utils/publicRoutes';
 
 const ImpersonationBanner = () => {
+  const location = useLocation();
   const [isExiting, setIsExiting] = React.useState(false);
   const adminToken = localStorage.getItem('adminToken');
   const impersonatingUser = localStorage.getItem('impersonatingUser');
   const impersonatingPlan = localStorage.getItem('impersonatingPlan');
 
-  if (!adminToken) return null;
+  if (!adminToken || isPublicSpectatorRoute(location.pathname)) return null;
 
   const handleExit = async () => {
     if (isExiting) return;
@@ -119,13 +121,13 @@ const SessionExpiryWatcher = () => {
   React.useEffect(() => onSessionExpired(() => setExpired(true)), []);
 
   if (expired && location.pathname !== '/auth') {
+    if (isPublicSpectatorRoute(location.pathname) || location.pathname === '/remote-bidding') {
+      return null;
+    }
     const adminToken = localStorage.getItem('adminToken');
     if (adminToken && !isTokenExpired(adminToken)) {
       restoreSuperAdminSession();
       return <Navigate to="/super-admin" replace />;
-    }
-    if (location.pathname === '/remote-bidding') {
-      return null;
     }
     return <Navigate to="/auth" replace />;
   }
@@ -133,18 +135,23 @@ const SessionExpiryWatcher = () => {
 };
 
 const Heartbeat = () => {
+  const location = useLocation();
+  const isPublicSpectator = isPublicSpectatorRoute(location.pathname);
+
   React.useEffect(() => {
+    if (isPublicSpectator) return undefined;
+
     const ping = async () => {
       const token = localStorage.getItem('token');
       const isImpersonated = Boolean(localStorage.getItem('adminToken') || localStorage.getItem('superAdminSession'));
-      if (token && !isImpersonated) {
+      if (token && !isTokenExpired(token) && !isImpersonated) {
         try {
           await apiRequest({
             method: 'post',
             path: '/api/auth/ping',
             headers: { Authorization: `Bearer ${token}` }
           });
-        } catch (error) {
+        } catch {
           // apiRequest auto-clears on 401
         }
       }
@@ -153,7 +160,7 @@ const Heartbeat = () => {
     ping();
     const interval = setInterval(ping, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isPublicSpectator]);
   return null;
 };
 
@@ -173,10 +180,13 @@ const VisitorTracker = () => {
       if (safeRoute.startsWith('/reset-password/')) {
         safeRoute = '/reset-password/:token';
       }
+      const isPublicSpectator = isPublicSpectatorRoute(location.pathname);
       apiRequest({
         method: 'post',
         path: '/api/auth/track-visitor',
-        data: { visitorId, route: safeRoute }
+        data: { visitorId, route: safeRoute },
+        skipAuthHeader: isPublicSpectator,
+        skipAuthRedirect: isPublicSpectator
       }).catch(() => {});
     }
   }, [location.pathname]);
@@ -215,6 +225,7 @@ function App() {
           <Route path="/remote-bidding" element={<RemoteBiddingPublic />} />
           <Route path="/add-player" element={<ProtectedRoute><AddPlayer /></ProtectedRoute>} />
           <Route path="/teams" element={<ProtectedRoute><Teams /></ProtectedRoute>} />
+          <Route path="/live/:tournamentId" element={<PublicProjectorScreen />} />
           <Route path="/live" element={<LiveScreen />} />
         </Routes>
       </BrowserRouter>
