@@ -5,17 +5,14 @@ export default function ActiveBiddingZone({
   biddingTeam,
   lastBidSource,
   formatCurrency,
-  biddingButtonsCount,
   biddingActive,
   currentBid,
-  btn1,
-  btn2,
-  btn3,
-  updateBid
+  updateBid,
+  isAwaitingTeam = false,
 }) {
   return (
-    <div className="py-2 shrink-0">
-      <div className="flex items-center justify-between mb-1">
+    <div className="py-1 shrink-0">
+      <div className="flex items-center justify-between mb-0.5">
         <h3 className="text-[10px] font-black uppercase tracking-wider text-purple-800">
           Active Bidders (Max 4)
         </h3>
@@ -31,18 +28,26 @@ export default function ActiveBiddingZone({
             return (
               <div
                 key={`empty-slot-${slotIdx}`}
-                className="rounded-lg border border-dashed border-purple-200 bg-purple-50/40 p-1.5 flex items-center justify-center text-[10px] font-semibold text-purple-400"
+                className="rounded-lg border border-dashed border-purple-200 bg-purple-50/40 px-1.5 py-1 flex items-center justify-center text-[10px] font-semibold text-purple-400"
               >
                 + Slot {slotIdx + 1}
               </div>
             );
           }
 
-          const isHighestBidder = Boolean(biddingTeam) && (String(biddingTeam) === String(team._id) || biddingTeam === team.teamName);
+          const isHighestBidder = !isAwaitingTeam && Boolean(biddingTeam) && (String(biddingTeam) === String(team._id) || biddingTeam === team.teamName);
+          const isSquadFull = team.remainingRequiredPlayers !== undefined && team.remainingRequiredPlayers <= 0;
+          const hasInsufficientPurse = currentBid > Number(team.remainingPurse || 0);
+          const exceedsMaxBid = currentBid > Number(team.maxBid || 0);
+          const canTeamBid = biddingActive && !isSquadFull && !hasInsufficientPurse && !exceedsMaxBid && !isHighestBidder;
+
           return (
             <div
               key={`active-${team._id}`}
-              className={`rounded-lg border p-1.5 flex flex-col justify-between transition-all ${
+              onClick={() => {
+                if (canTeamBid) updateBid(team._id);
+              }}
+              className={`rounded-lg border px-1.5 py-1 flex flex-col justify-between transition-all ${canTeamBid ? 'cursor-pointer hover:shadow-sm' : ''} ${
                 isHighestBidder
                   ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-400/30 shadow-xs'
                   : 'border-purple-300 bg-purple-50/80 hover:border-purple-400'
@@ -65,44 +70,29 @@ export default function ActiveBiddingZone({
                   <span className="text-[9px] px-1 rounded bg-amber-400 text-amber-950 font-black shrink-0">
                     {lastBidSource === 'remote' ? 'Leader 📱' : 'Leader 🏢'}
                   </span>
+                ) : isAwaitingTeam ? (
+                  <span className="text-[9px] px-1 rounded bg-amber-500 text-amber-950 font-black shrink-0">
+                    Awaiting
+                  </span>
                 ) : (
                   <span className="text-[9px] px-1 rounded bg-purple-700 text-white font-black shrink-0">
                     #{slotIdx + 1}
                   </span>
                 )}
               </div>
-              <div className="flex justify-between items-center text-[10px] text-purple-900 font-bold mb-1 leading-tight">
+              <div className="flex justify-between items-center text-[10px] text-purple-900 font-bold mb-0.5 leading-tight">
                 <span>₹{team.remainingPurse.toLocaleString()}</span>
                 <span className="text-[9px] text-purple-700 font-semibold">Max {formatCurrency(team.maxBid)}</span>
               </div>
-              <div className={`grid ${biddingButtonsCount === 1 ? 'grid-cols-1' : biddingButtonsCount === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-1`}>
-                {biddingButtonsCount >= 1 && (
-                  <button
-                    disabled={!biddingActive || currentBid + btn1 > Number(team.maxBid || 0) || currentBid + btn1 > Number(team.remainingPurse || 0)}
-                    onClick={() => updateBid(team._id, btn1)}
-                    className="bg-purple-100 text-purple-900 font-bold rounded py-0.5 text-[10px] hover:bg-purple-200 border border-purple-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                  >
-                    {formatCurrency(currentBid + btn1)}
-                  </button>
-                )}
-                {biddingButtonsCount >= 2 && (
-                  <button
-                    disabled={!biddingActive || currentBid + btn2 > Number(team.maxBid || 0) || currentBid + btn2 > Number(team.remainingPurse || 0)}
-                    onClick={() => updateBid(team._id, btn2)}
-                    className="bg-purple-100 text-purple-900 font-bold rounded py-0.5 text-[10px] hover:bg-purple-200 border border-purple-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                  >
-                    {formatCurrency(currentBid + btn2)}
-                  </button>
-                )}
-                {biddingButtonsCount >= 3 && (
-                  <button
-                    disabled={!biddingActive || currentBid + btn3 > Number(team.maxBid || 0) || currentBid + btn3 > Number(team.remainingPurse || 0)}
-                    onClick={() => updateBid(team._id, btn3)}
-                    className="bg-purple-100 text-purple-900 font-bold rounded py-0.5 text-[10px] hover:bg-purple-200 border border-purple-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                  >
-                    {formatCurrency(currentBid + btn3)}
-                  </button>
-                )}
+
+              <div
+                className={`h-4 rounded-md flex items-center justify-center text-[10px] font-black ${
+                  canTeamBid ? 'bg-purple-700 text-white' : 'bg-purple-100 text-purple-300'
+                }`}
+                title={canTeamBid ? 'Click this team card to place the server-calculated next bid.' : 'This team is not eligible for the current bid.'}
+                aria-label={canTeamBid ? `Select ${team.teamName} for the next bid` : `${team.teamName} is unavailable`}
+              >
+                {isHighestBidder ? '♛' : isAwaitingTeam ? '⚡' : '▲'}
               </div>
             </div>
           );

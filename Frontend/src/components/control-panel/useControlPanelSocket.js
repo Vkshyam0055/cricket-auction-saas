@@ -33,59 +33,107 @@ export function useControlPanelSocket({
   screenView,
   breakView,
   selectedSquadTeam,
+  setIsAwaitingTeam,
+  isAwaitingTeamRef,
+  setCurrentPlayer,
+  setPlayerStatus,
+  playerStatusRef,
+  tournamentId,
 }) {
   const internalVersionRef = useRef(0);
   const versionRef = auctionVersionRef || internalVersionRef;
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (!token) return;
+    if (!token || !tournamentId) return;
     const socket = io(getSocketBaseUrl(), {
-      auth: { token, clientType: 'operator' }
+      auth: { token, clientType: 'operator', tournamentId }
     });
     socketRef.current = socket;
 
     socket.on('biddingStateUpdate', (data) => {
+      if (data?.tournamentId && String(data.tournamentId) !== String(tournamentId)) return;
       if (data && typeof data.biddingActive === 'boolean') {
         setBiddingActive(data.biddingActive);
       }
     });
 
     socket.on('updateAudienceScreen', (data) => {
-      if (data && data.bidAmount !== undefined) {
-        const incomingVersion = Number(data.version);
-        const hasValidVersion = data.version !== undefined && data.version !== null && Number.isFinite(incomingVersion) && incomingVersion > 0;
+      if (!data) return;
+      if (data.tournamentId && String(data.tournamentId) !== String(tournamentId)) return;
 
-        // Prevent stale echo packets or delayed broadcasts from regressing newer state
-        if (hasValidVersion && incomingVersion < versionRef.current) {
-          return;
+      const incomingVersion = Number(data.version);
+      const hasValidVersion = data.version !== undefined && data.version !== null && Number.isFinite(incomingVersion) && incomingVersion > 0;
+
+      // Prevent stale echo packets, duplicates, or delayed broadcasts from regressing newer state
+      if (hasValidVersion && incomingVersion <= versionRef.current) {
+        return;
+      }
+
+      if (hasValidVersion && incomingVersion > versionRef.current) {
+        versionRef.current = incomingVersion;
+        setAuctionVersion(incomingVersion);
+      }
+
+      const incomingStatus = data.status || data.playerStatus;
+      if (incomingStatus && incomingStatus !== 'bidding') {
+        setHasBiddingStarted(false);
+        if (setIsAwaitingTeam) setIsAwaitingTeam(false);
+        if (isAwaitingTeamRef) isAwaitingTeamRef.current = false;
+        if (incomingStatus === 'idle') {
+          if (setCurrentPlayer) setCurrentPlayer(null);
+          if (currentPlayerRef) currentPlayerRef.current = null;
+          if (setPlayerStatus) setPlayerStatus('bidding');
+          if (playerStatusRef) playerStatusRef.current = 'bidding';
+          setCurrentBid(0);
+          if (currentBidRef) currentBidRef.current = 0;
+          setBiddingTeam('');
+          if (biddingTeamRef) biddingTeamRef.current = '';
+        } else {
+          if (data.player !== undefined && setCurrentPlayer) setCurrentPlayer(data.player);
+          if (data.player !== undefined && currentPlayerRef) currentPlayerRef.current = data.player;
+          if (setPlayerStatus) setPlayerStatus(incomingStatus);
+          if (playerStatusRef) playerStatusRef.current = incomingStatus;
         }
+        return;
+      }
 
-        if (hasValidVersion && incomingVersion > versionRef.current) {
-          versionRef.current = incomingVersion;
-          setAuctionVersion(incomingVersion);
-        }
+      if (data.player !== undefined) {
+        if (setCurrentPlayer) setCurrentPlayer(data.player);
+        if (currentPlayerRef) currentPlayerRef.current = data.player;
+      }
+      if (setPlayerStatus) setPlayerStatus('bidding');
+      if (playerStatusRef) playerStatusRef.current = 'bidding';
 
+      if (data.bidAmount !== undefined) {
         const nextBidVal = Number(data.bidAmount);
         setCurrentBid(nextBidVal);
         if (currentBidRef) currentBidRef.current = nextBidVal;
 
         const activeBasePrice = Number(data.player?.basePrice ?? currentPlayerRef.current?.basePrice ?? 0);
         const hasTeamBid = Boolean(data.teamId || data.teamName || data.biddingTeam);
-        const isAboveBase = nextBidVal > activeBasePrice;
-        const biddingStarted = Boolean(hasTeamBid || isAboveBase);
+        const isAwaiting = Boolean(data.isAwaitingTeam || (!hasTeamBid && nextBidVal > activeBasePrice));
 
-        if (data.teamId) {
+        if (setIsAwaitingTeam) {
+          setIsAwaitingTeam(isAwaiting);
+        }
+        if (isAwaitingTeamRef) {
+          isAwaitingTeamRef.current = isAwaiting;
+        }
+
+        if (data.teamId && !isAwaiting) {
           setBiddingTeam(data.teamId);
           if (biddingTeamRef) biddingTeamRef.current = data.teamId;
-        } else if (!hasTeamBid) {
+        } else {
           setBiddingTeam('');
           if (biddingTeamRef) biddingTeamRef.current = '';
         }
 
-        setHasBiddingStarted(biddingStarted);
+        // Only mark bidding started when an actual team has claimed the bid
+        const actualTeamClaimed = Boolean(hasTeamBid && !isAwaiting);
+        setHasBiddingStarted(actualTeamClaimed);
 
-        if (biddingStarted) {
+        if (actualTeamClaimed) {
           const source = data.bidSource || (data.isRemote ? 'remote' : 'onsite');
           setLastBidSource(source);
           if (source === 'remote') {
@@ -171,6 +219,7 @@ export function useControlPanelSocket({
     setSelectedSquadTeam,
     configVersionRef,
     lastSyncedConfigRef
+    , tournamentId
   ]);
 
   useEffect(() => {

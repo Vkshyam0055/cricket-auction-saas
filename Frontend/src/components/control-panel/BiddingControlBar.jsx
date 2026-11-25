@@ -22,13 +22,19 @@ export default function BiddingControlBar({
   setDirectSellTeam,
   handleDirectBaseSell,
   isActionProcessing = false,
+  handleCommonBid,
+  isCommonBidProcessing = false,
+  isAwaitingTeam = false,
+  playerStatus = 'bidding',
+  nextBidPreview,
+  isNextBidPreviewLoading = false,
 }) {
   return (
     <>
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 pb-2 shrink-0 mb-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {/* CURRENT BID AMOUNT */}
-                  <div className="flex items-center gap-2">
+                  {/* CURRENT BID AMOUNT & COMMON BID BUTTON */}
+                  <div className="flex items-center gap-2.5">
                     <div>
                       <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider block leading-none">
                         Current Highest Bid
@@ -44,11 +50,52 @@ export default function BiddingControlBar({
                     >
                       🔄
                     </button>
+                    {handleCommonBid && (
+                      <button
+                        type="button"
+                        onClick={handleCommonBid}
+                        disabled={isCommonBidProcessing || !biddingActive || playerStatus !== 'bidding' || !currentPlayer}
+                        className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg shadow-sm border border-indigo-500/30 active:translate-y-0.5 transition inline-flex items-center gap-2 px-2.5 py-1 min-h-[38px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                        title="Server-calculated next bid without assigning a team"
+                        aria-label="Place common auto-increment bid"
+                      >
+                        <span className="w-6 h-6 rounded-md bg-white/15 flex items-center justify-center text-sm font-black shrink-0">
+                          {isCommonBidProcessing ? '⏳' : '↑'}
+                        </span>
+                        <span className="text-left leading-tight pr-0.5">
+                          <span className="block text-[9px] font-extrabold uppercase tracking-wider text-indigo-100/90 leading-none">
+                            NEXT BID
+                          </span>
+                          <span className="block text-sm font-black text-white leading-tight mt-0.5 tabular-nums">
+                            {isNextBidPreviewLoading ? '…' : nextBidPreview ? formatCurrency(nextBidPreview) : '—'}
+                          </span>
+                        </span>
+                      </button>
+                    )}
                   </div>
 
-                  {/* PROMINENT LEADING BIDDER BADGE & DETAILS */}
+                  {/* PROMINENT LEADING BIDDER BADGE & DETAILS / AWAITING TEAM */}
                   <div className="flex items-center gap-2 max-w-full">
-                    {activeBiddingTeamData ? (
+                    {isAwaitingTeam ? (
+                      <div className="flex items-center gap-2 bg-amber-50 border-2 border-amber-400 rounded-lg p-1.5 shadow-xs animate-pulse">
+                        <div className="w-8 h-8 rounded-md bg-amber-500 text-amber-950 font-black text-sm flex items-center justify-center shrink-0">
+                          ⏳
+                        </div>
+                        <div className="min-w-0 pr-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-black text-amber-950 uppercase tracking-wider">
+                              Awaiting Team
+                            </span>
+                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
+                              Unassigned Bid
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-amber-800 font-semibold mt-0.5">
+                            Click any eligible team to claim this bid at ₹{currentBid.toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    ) : activeBiddingTeamData ? (
                       <div className="flex items-center gap-2 bg-white border border-amber-300 rounded-lg p-1.5 shadow-xs">
                         {activeBiddingTeamData.logoUrl || activeBiddingTeamData.logo ? (
                           <img

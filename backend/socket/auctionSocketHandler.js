@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
 const Team = require('../models/Team');
 const User = require('../models/User');
@@ -67,6 +68,20 @@ function initAuctionSockets(io) {
             }
         }
 
+        if (socket.role === 'Organizer') {
+            const requestedTournamentId = socket.handshake.auth?.tournamentId;
+            if (!requestedTournamentId || !mongoose.Types.ObjectId.isValid(requestedTournamentId)) {
+                socket.emit('sessionExpired', { message: 'Tournament scope is required.' });
+                return socket.disconnect(true);
+            }
+            const tournament = await Tournament.findOne({ _id: requestedTournamentId, organizer: socket.organizerId }).select('_id').lean();
+            if (!tournament) {
+                socket.emit('sessionExpired', { message: 'Invalid tournament scope.' });
+                return socket.disconnect(true);
+            }
+            socket.tournamentId = String(tournament._id);
+        }
+
         const expiryMs = (Number(socket.tokenExp || 0) * 1000) - Date.now();
         if (expiryMs <= 0) {
             socket.emit('sessionExpired', { message: 'Session expired' });
@@ -120,7 +135,7 @@ function initAuctionSockets(io) {
         });
 
         const room = `organizer:${socket.organizerId}`;
-        const organizerKey = String(socket.organizerId);
+        const tournamentKey = String(socket.tournamentId);
         socket.join(room);
 
         let tournamentRoom = socket.tournamentId ? `tournament:${socket.tournamentId}` : null;
@@ -131,13 +146,13 @@ function initAuctionSockets(io) {
         const broadcastToTournament = (event, data, includeSender = true) => {
             if (includeSender) {
                 if (tournamentRoom) {
-                    io.to(room).to(tournamentRoom).emit(event, data);
+                    io.to(tournamentRoom).emit(event, data);
                 } else {
                     io.to(room).emit(event, data);
                 }
             } else {
                 if (tournamentRoom) {
-                    socket.to(room).to(tournamentRoom).emit(event, data);
+                    socket.to(tournamentRoom).emit(event, data);
                 } else {
                     socket.to(room).emit(event, data);
                 }
@@ -146,7 +161,7 @@ function initAuctionSockets(io) {
 
         console.log(`⚡ organizer ${socket.organizerId} connected to live socket`);
         socket.emit('activeBiddingSync', {
-            lastBidActions: organizerActiveBids.get(organizerKey) || []
+            lastBidActions: organizerActiveBids.get(tournamentKey) || []
         });
         const defaultScreenConfig = {
             displayMode: 'night',
@@ -158,22 +173,17 @@ function initAuctionSockets(io) {
             version: 0,
             updatedAtMs: 0
         };
-        socket.emit('liveScreenConfigSync', organizerScreenConfigs.get(organizerKey) || defaultScreenConfig);
-        socket.emit('breakDataSnapshotSync', organizerBreakSnapshots.get(organizerKey) || null);
+        socket.emit('liveScreenConfigSync', organizerScreenConfigs.get(tournamentKey) || defaultScreenConfig);
+        socket.emit('breakDataSnapshotSync', organizerBreakSnapshots.get(tournamentKey) || null);
 
-        Tournament.findOne({ organizer: socket.organizerId })
+        Tournament.findOne({ _id: socket.tournamentId, organizer: socket.organizerId })
             .select('_id liveScreenConfig')
             .lean()
             .then((tournament) => {
                 if (!tournament) return;
-                if (!tournamentRoom) {
-                    socket.tournamentId = String(tournament._id);
-                    tournamentRoom = `tournament:${tournament._id}`;
-                    socket.join(tournamentRoom);
-                }
                 if (tournament.liveScreenConfig) {
                     const persistedConfig = { ...defaultScreenConfig, ...tournament.liveScreenConfig };
-                    organizerScreenConfigs.set(organizerKey, persistedConfig);
+                    organizerScreenConfigs.set(tournamentKey, persistedConfig);
                     broadcastToTournament('liveScreenConfigSync', persistedConfig);
                 }
             })
@@ -209,9 +219,10 @@ function initAuctionSockets(io) {
             }
 
             const playerId = String(payload?.playerId || '');
-            const amount = Number(payload?.amount || 0);
+            const rawAmount = payload?.amount !== undefined && payload?.amount !== null ? Number(payload.amount) : undefined;
+            const amount = (rawAmount !== undefined && !isNaN(rawAmount) && rawAmount > 0) ? rawAmount : undefined;
 
-            if (!playerId || !amount || amount <= 0) {
+            if (!playerId) {
                 if (typeof callback === 'function') callback({ success: false, message: 'Invalid bid payload' });
                 return;
             }
@@ -242,13 +253,15 @@ function initAuctionSockets(io) {
                     teamId: socket.teamOwner.teamId,
                     playerId,
                     amount,
-                    bidType: 'increment',
+                    bidType: payload?.bidType || (amount ? 'increment' : 'auto'),
                     expectedVersion: payload?.expectedVersion,
-                    allowCustomBid: false
+                    allowCustomBid: false,
+                    isRemote: true
                 });
 
                 const acceptedBid = Number(result.state.currentBid);
                 const liveBidPayload = {
+                    tournamentId: socket.teamOwner.tournamentId,
                     bidAmount: acceptedBid,
                     currentBid: acceptedBid,
                     teamId: result.team._id,
@@ -263,13 +276,14 @@ function initAuctionSockets(io) {
                     playerStatus: 'bidding',
                     version: result.state.version,
                     isRemote: true,
-                    bidSource: 'remote'
+                    bidSource: 'remote',
+                    isAwaitingTeam: false
                 };
 
-                const current = organizerActiveBids.get(organizerKey) || [];
+                const current = organizerActiveBids.get(tournamentKey) || [];
                 const filteredCurrent = current.filter((id) => String(id) !== String(result.team._id) && String(id) !== String(result.team.teamName));
                 const nextList = [...filteredCurrent, String(result.team._id)].slice(-4);
-                organizerActiveBids.set(organizerKey, nextList);
+                organizerActiveBids.set(tournamentKey, nextList);
 
                 broadcastToTournament('updateAudienceScreen', liveBidPayload);
                 broadcastToTournament('activeBiddingUpdate', { lastBidActions: nextList });
@@ -282,7 +296,9 @@ function initAuctionSockets(io) {
                         teamId: result.team._id,
                         version: result.state.version,
                         isRemote: true,
-                        bidSource: 'remote'
+                        bidSource: 'remote',
+                        isAwaitingTeam: false,
+                        claimed: Boolean(result.claimed)
                     });
                 }
             } catch (error) {
@@ -291,6 +307,7 @@ function initAuctionSockets(io) {
                     callback({
                         success: false,
                         message,
+                        code: error.message,
                         currentVersion: error.currentVersion !== undefined ? error.currentVersion : undefined
                     });
                 }
@@ -304,6 +321,7 @@ function initAuctionSockets(io) {
                 try {
                     const liveState = await AuctionState.findOne({
                         organizer: socket.organizerId,
+                        ...(socket.tournamentId ? { tournament: socket.tournamentId } : {}),
                         activePlayer: data.player._id,
                         status: 'bidding'
                     }).select('version').lean();
@@ -316,6 +334,7 @@ function initAuctionSockets(io) {
             }
             const payload = {
                 ...data,
+                ...(socket.tournamentId ? { tournamentId: socket.tournamentId } : {}),
                 version: (currentVersion !== undefined && currentVersion !== null && currentVersion > 0) ? currentVersion : (data?.version || undefined),
                 isRemote: Boolean(data?.isRemote),
                 bidSource: data?.bidSource || (data?.isRemote ? 'remote' : 'onsite'),
@@ -327,7 +346,7 @@ function initAuctionSockets(io) {
         socket.on('activeBiddingUpdate', (payload = {}) => {
             if (socket.role === 'TeamOwner') return;
 
-            const current = organizerActiveBids.get(organizerKey) || [];
+            const current = organizerActiveBids.get(tournamentKey) || [];
             let next = current;
 
             if (payload.type === 'replace') {
@@ -342,14 +361,14 @@ function initAuctionSockets(io) {
                 return;
             }
 
-            organizerActiveBids.set(organizerKey, next);
+            organizerActiveBids.set(tournamentKey, next);
             broadcastToTournament('activeBiddingUpdate', { lastBidActions: next });
         });
 
         socket.on('liveScreenConfigUpdate', async (payload = {}) => {
             if (socket.role === 'TeamOwner') return;
 
-            const currentConfig = organizerScreenConfigs.get(organizerKey) || defaultScreenConfig;
+            const currentConfig = organizerScreenConfigs.get(tournamentKey) || defaultScreenConfig;
             const incomingVersion = Number(payload.version || 0);
             if (incomingVersion < Number(currentConfig.version || 0)) {
                 return;
@@ -365,7 +384,7 @@ function initAuctionSockets(io) {
                 updatedAtMs: Number(payload.updatedAtMs || Date.now())
             };
 
-            organizerScreenConfigs.set(organizerKey, nextConfig);
+            organizerScreenConfigs.set(tournamentKey, nextConfig);
             broadcastToTournament('liveScreenConfigUpdate', nextConfig);
 
             if (nextConfig.screenView === 'break') {
@@ -378,7 +397,7 @@ function initAuctionSockets(io) {
             }
 
             Tournament.findOneAndUpdate(
-                { organizer: socket.organizerId },
+                { _id: socket.tournamentId, organizer: socket.organizerId },
                 { $set: { liveScreenConfig: nextConfig } },
                 { returnDocument: 'after' }
             ).catch((error) => {
@@ -390,7 +409,7 @@ function initAuctionSockets(io) {
             if (socket.role === 'TeamOwner') return;
 
             if (!payload || typeof payload !== 'object') return;
-            organizerBreakSnapshots.set(organizerKey, payload);
+            organizerBreakSnapshots.set(tournamentKey, payload);
             broadcastToTournament('breakDataSnapshotUpdate', payload);
         });
 
@@ -401,7 +420,7 @@ function initAuctionSockets(io) {
             }
 
             const active = Boolean(payload?.active);
-            const currentConfig = organizerScreenConfigs.get(organizerKey);
+            const currentConfig = organizerScreenConfigs.get(tournamentKey);
             if (active && currentConfig?.screenView === 'break') {
                 if (typeof callback === 'function') {
                     callback({ success: false, message: 'Cannot start bidding while viewing Break Content.' });

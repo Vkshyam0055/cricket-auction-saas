@@ -46,8 +46,12 @@ export default function RemoteBiddingPublic() {
     biddingTeamId: '',
     biddingTeamName: '',
     playerStatus: 'pending',
-    version: null
+    version: null,
+    isAwaitingTeam: false
   });
+  const isBidProcessingRef = useRef(false);
+  const tournamentIdRef = useRef(authData?.team?.tournamentId || null);
+  const lastAuctionVersionRef = useRef(0);
   const [bidStatus, setBidStatus] = useState(null); // { loading: boolean, message: string, type: 'success' | 'error' | 'info' }
   const [teamInfo, setTeamInfo] = useState(null);
   const [tournamentInfo, setTournamentInfo] = useState(null);
@@ -106,6 +110,8 @@ export default function RemoteBiddingPublic() {
   const handleLogout = async () => {
     const tokenToRevoke = authData?.token;
     localStorage.removeItem('remoteAuth');
+    tournamentIdRef.current = null;
+    lastAuctionVersionRef.current = 0;
     setAuthData(null);
     if (socket) socket.disconnect();
     setDrawerOpen(false);
@@ -145,6 +151,10 @@ export default function RemoteBiddingPublic() {
       const resData = res?.data || res;
       if (resData?.team) setTeamInfo(resData.team);
       if (resData?.tournament) setTournamentInfo(resData.tournament);
+      const resolvedTournamentId = resData?.tournament?._id || resData?.team?.tournamentId;
+      if (resolvedTournamentId) {
+        tournamentIdRef.current = resolvedTournamentId;
+      }
     } catch (err) {
       console.warn('Failed to fetch team info:', err.message);
     }
@@ -161,14 +171,54 @@ export default function RemoteBiddingPublic() {
       if (resData && typeof resData.biddingActive === 'boolean') {
         setBiddingActive(resData.biddingActive);
       }
-      if (resData?.status === 'bidding' && resData?.activePlayer) {
-        setAuctionState({
-          currentPlayer: resData.activePlayer,
-          currentBid: Number(resData.currentBid || resData.activePlayer.basePrice || 0),
-          biddingTeamId: resData.highestBidder?._id || resData.highestBidder || '',
-          biddingTeamName: resData.highestBidder?.teamName || '',
-          playerStatus: 'bidding',
-          version: resData.version
+      const incomingVersion = Number(resData?.version);
+      if (Number.isFinite(incomingVersion) && incomingVersion > 0) {
+        if (incomingVersion < lastAuctionVersionRef.current) {
+          return;
+        }
+        lastAuctionVersionRef.current = incomingVersion;
+      }
+
+      if (resData?.status === 'idle' || !resData?.activePlayer) {
+        setAuctionState((prev) => {
+          const prevVersion = Number(prev.version);
+          if (Number.isFinite(incomingVersion) && Number.isFinite(prevVersion) && incomingVersion < prevVersion) {
+            return prev;
+          }
+          return {
+            currentPlayer: null,
+            currentBid: 0,
+            biddingTeamId: '',
+            biddingTeamName: '',
+            playerStatus: 'idle',
+            version: Number.isFinite(incomingVersion) ? incomingVersion : prev.version,
+            isAwaitingTeam: false
+          };
+        });
+      } else if (resData?.activePlayer) {
+        const status = resData.status || 'bidding';
+        const hbId = resData.highestBidder?._id || resData.highestBidder || '';
+        const basePrice = Number(resData.activePlayer.basePrice || 0);
+        const curBid = Number(resData.currentBid || basePrice);
+        const isAwaiting = status === 'bidding'
+          ? Boolean(resData.isAwaitingTeam || (!hbId && curBid > basePrice))
+          : false;
+        const showTeam = !isAwaiting && status !== 'unsold' && status !== 'idle';
+
+        setAuctionState((prev) => {
+          const prevVersion = Number(prev.version);
+          if (Number.isFinite(incomingVersion) && Number.isFinite(prevVersion) && incomingVersion < prevVersion) {
+            return prev;
+          }
+          return {
+            currentPlayer: resData.activePlayer,
+            currentBid: curBid,
+            biddingTeamId: showTeam ? hbId : '',
+            biddingTeamName: showTeam ? (resData.highestBidder?.teamName || '') : '',
+            playerStatus: status,
+            version: Number.isFinite(incomingVersion) ? incomingVersion : prev.version,
+            isAwaitingTeam: isAwaiting
+          };
         });
       }
     } catch (err) {
@@ -179,6 +229,9 @@ export default function RemoteBiddingPublic() {
   useEffect(() => {
     if (!authData?.token) return;
 
+    tournamentIdRef.current = authData?.team?.tournamentId || null;
+    lastAuctionVersionRef.current = 0;
+
     fetchLiveTeamInfo(authData.token);
     fetchAuthoritativeAuctionState(authData.token);
 
@@ -188,6 +241,8 @@ export default function RemoteBiddingPublic() {
 
     newSocket.on('connect', () => {
       setIsConnected(true);
+      fetchLiveTeamInfo(authData.token);
+      fetchAuthoritativeAuctionState(authData.token);
     });
 
     newSocket.on('disconnect', () => {
@@ -195,6 +250,9 @@ export default function RemoteBiddingPublic() {
     });
 
     newSocket.on('biddingStateUpdate', (data) => {
+      if (data?.tournamentId && tournamentIdRef.current && String(data.tournamentId) !== String(tournamentIdRef.current)) {
+        return;
+      }
       if (data && typeof data.biddingActive === 'boolean') {
         setBiddingActive(data.biddingActive);
       }
@@ -213,20 +271,55 @@ export default function RemoteBiddingPublic() {
 
     newSocket.on('updateAudienceScreen', (data) => {
       if (!data) return;
+      if (data.tournamentId && tournamentIdRef.current && String(data.tournamentId) !== String(tournamentIdRef.current)) {
+        return;
+      }
+
+      const incomingVersion = Number(data.version);
+      if (Number.isFinite(incomingVersion) && incomingVersion > 0) {
+        if (incomingVersion <= lastAuctionVersionRef.current) {
+          return;
+        }
+        lastAuctionVersionRef.current = incomingVersion;
+      }
+
       if (data.biddingActive !== undefined) {
         setBiddingActive(Boolean(data.biddingActive));
       }
-      setAuctionState((prev) => ({
-        ...prev,
-        currentPlayer: data.player || data.currentPlayer || prev.currentPlayer,
-        currentBid: Number(data.bidAmount !== undefined ? data.bidAmount : data.currentBid !== undefined ? data.currentBid : prev.currentBid),
-        biddingTeamId: data.teamId || data.biddingTeamId || '',
-        biddingTeamName: data.teamName || data.biddingTeamName || '',
-        playerStatus: data.status || data.playerStatus || 'bidding',
-        version: (data.version !== undefined && Number(data.version) > (prev.version || 0)) ? Number(data.version) : prev.version
-      }));
+      setAuctionState((prev) => {
+        const currentVersion = Number(prev.version);
+        if (Number.isFinite(incomingVersion) && Number.isFinite(currentVersion) && incomingVersion <= currentVersion && incomingVersion > 0) {
+          // Stale or duplicate event guard: do not overwrite newer/identical state
+          return prev;
+        }
 
-      // Refresh team purse & stats on any accepted bid
+        const nextStatus = data.status || data.playerStatus || 'bidding';
+        const nextPlayer = data.player !== undefined
+          ? data.player
+          : (data.currentPlayer !== undefined ? data.currentPlayer : prev.currentPlayer);
+        const nextBidVal = nextStatus === 'idle' || !nextPlayer
+          ? 0
+          : Number(data.bidAmount !== undefined ? data.bidAmount : data.currentBid !== undefined ? data.currentBid : prev.currentBid);
+        const hasTeamBid = Boolean(data.teamId || data.biddingTeamId || data.teamName || data.biddingTeamName);
+        const activeBasePrice = Number(nextPlayer?.basePrice || 0);
+        const awaiting = nextStatus === 'bidding'
+          ? Boolean(data.isAwaitingTeam || (!hasTeamBid && nextBidVal > activeBasePrice))
+          : false;
+        const showTeam = !awaiting && nextStatus !== 'unsold' && nextStatus !== 'idle' && Boolean(nextPlayer);
+
+        return {
+          ...prev,
+          currentPlayer: nextPlayer,
+          currentBid: nextBidVal,
+          biddingTeamId: showTeam ? (data.teamId || data.biddingTeamId || '') : '',
+          biddingTeamName: showTeam ? (data.teamName || data.biddingTeamName || '') : '',
+          playerStatus: nextStatus,
+          version: Number.isFinite(incomingVersion) ? incomingVersion : prev.version,
+          isAwaitingTeam: awaiting
+        };
+      });
+
+      // Refresh team purse & stats cleanly after accepted authoritative state change
       fetchLiveTeamInfo(authData.token);
       setBidStatus(null);
       if (activeTabRef.current && activeTabRef.current !== 'live' && activeTabRef.current !== 'profile') {
@@ -296,8 +389,10 @@ export default function RemoteBiddingPublic() {
   // =========================================================================
   // Place Server-Authoritative Remote Bid
   // =========================================================================
-  const handleBid = (incrementAmount) => {
+  const handleBid = (options = {}) => {
     if (!socket || !auctionState.currentPlayer || auctionState.playerStatus !== 'bidding') return;
+
+    if (isBidProcessingRef.current) return;
 
     if (!biddingActive) {
       setBidStatus({
@@ -308,27 +403,75 @@ export default function RemoteBiddingPublic() {
       return;
     }
 
-    setBidStatus({ loading: true, message: 'Submitting bid...', type: 'info' });
+    // Case C: Leading team cannot bid against itself
+    if (!auctionState.isAwaitingTeam && isMyTeamLeading) {
+      setBidStatus({
+        loading: false,
+        message: 'ℹ️ Your team is already holding the highest bid.',
+        type: 'info'
+      });
+      return;
+    }
+
+    // Case D: Squad capacity validation
+    if (teamInfo?.remainingRequiredPlayers !== undefined && teamInfo.remainingRequiredPlayers <= 0) {
+      setBidStatus({
+        loading: false,
+        message: '🚫 Cannot bid: Squad is full.',
+        type: 'error'
+      });
+      return;
+    }
+
+    // Case D: Purse & Max Bid validation
+    const purseLimit = Number(teamInfo?.remainingPurse || 0);
+    const maxBidLimit = effectiveMaxBid > 0 ? effectiveMaxBid : purseLimit;
+    if (auctionState.currentBid >= maxBidLimit || auctionState.currentBid >= purseLimit) {
+      setBidStatus({
+        loading: false,
+        message: '🚫 Cannot bid: Exceeds team purse or maximum permitted bid.',
+        type: 'error'
+      });
+      return;
+    }
+
+    isBidProcessingRef.current = true;
+    setBidStatus({
+      loading: true,
+      message: 'Submitting bid...',
+      type: 'info'
+    });
+
+    const isExplicitLegacy = typeof options === 'number' && options > 0;
+    const bidPayload = {
+      playerId: auctionState.currentPlayer._id,
+      bidType: isExplicitLegacy ? 'increment' : (options?.bidType || 'auto'),
+      expectedVersion: auctionState.version
+    };
+    if (isExplicitLegacy) {
+      bidPayload.amount = options;
+    } else if (options?.amount !== undefined && options.amount > 0) {
+      bidPayload.amount = options.amount;
+    }
 
     socket.emit(
       'requestRemoteBid',
-      {
-        playerId: auctionState.currentPlayer._id,
-        amount: incrementAmount,
-        expectedVersion: auctionState.version
-      },
+      bidPayload,
       (response) => {
+        isBidProcessingRef.current = false;
         if (response && response.success) {
+          const acceptedBid = Number(response.newBidAmount !== undefined ? response.newBidAmount : auctionState.currentBid);
           setAuctionState((prev) => ({
             ...prev,
-            currentBid: Number(response.newBidAmount !== undefined ? response.newBidAmount : prev.currentBid),
+            currentBid: acceptedBid,
             biddingTeamId: response.teamId || prev.biddingTeamId,
             biddingTeamName: authData?.team?.teamName || prev.biddingTeamName,
-            version: (response.version !== undefined && Number(response.version) > (prev.version || 0)) ? Number(response.version) : prev.version
+            version: (response.version !== undefined && Number(response.version) > (prev.version || 0)) ? Number(response.version) : prev.version,
+            isAwaitingTeam: false
           }));
           setBidStatus({
             loading: false,
-            message: `✅ Bid of ₹${response.newBidAmount?.toLocaleString()} accepted!`,
+            message: `✅ Bid of ₹${acceptedBid.toLocaleString()} accepted!`,
             type: 'success'
           });
           fetchLiveTeamInfo(authData.token);
@@ -466,8 +609,8 @@ export default function RemoteBiddingPublic() {
   // =========================================================================
   // MAIN MOBILE-FIRST INTERFACE
   // =========================================================================
-  const { currentPlayer, currentBid, biddingTeamId, playerStatus } = auctionState;
-  const isMyTeamLeading = Boolean(biddingTeamId && teamInfo?._id && String(biddingTeamId) === String(teamInfo._id));
+  const { currentPlayer, currentBid, biddingTeamId, playerStatus, isAwaitingTeam } = auctionState;
+  const isMyTeamLeading = Boolean(!isAwaitingTeam && biddingTeamId && teamInfo?._id && String(biddingTeamId) === String(teamInfo._id));
 
   // Dynamic buttons based on tournament configuration
   const btn1 = tournamentInfo?.bidButton1 || 500;
@@ -618,6 +761,7 @@ export default function RemoteBiddingPublic() {
             currentBid={currentBid}
             biddingTeamId={biddingTeamId}
             isMyTeamLeading={isMyTeamLeading}
+            isAwaitingTeam={Boolean(isAwaitingTeam)}
             auctionState={auctionState}
             bidStatus={bidStatus}
             playerStatus={playerStatus}

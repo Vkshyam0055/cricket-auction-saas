@@ -47,6 +47,7 @@ function ControlPanel() {
   const [playerStatus, setPlayerStatus] = useState('bidding');
   const [customBid, setCustomBid] = useState('');
   const [hasBiddingStarted, setHasBiddingStarted] = useState(false);
+  const [isAwaitingTeam, setIsAwaitingTeam] = useState(false);
 
   useEffect(() => {
     if (!latestRemoteToast) return;
@@ -98,6 +99,11 @@ function ControlPanel() {
     biddingTeamRef.current = biddingTeam;
   }, [biddingTeam]);
 
+  const isAwaitingTeamRef = useRef(isAwaitingTeam);
+  useEffect(() => {
+    isAwaitingTeamRef.current = isAwaitingTeam;
+  }, [isAwaitingTeam]);
+
   const configVersionRef = useRef(0);
   const configDebounceRef = useRef(null);
   const lastSyncedConfigRef = useRef(null);
@@ -114,6 +120,8 @@ function ControlPanel() {
   const [jumpBidTeam, setJumpBidTeam] = useState('');
   const [teamSearch, setTeamSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState('all');
+  const [nextBidPreview, setNextBidPreview] = useState(null);
+  const [isNextBidPreviewLoading, setIsNextBidPreviewLoading] = useState(false);
 
   // 🌟 DYNAMIC BID BUTTONS VALUES 🌟
   const btn1 = tournament?.bidButton1 || 500;
@@ -122,6 +130,38 @@ function ControlPanel() {
   const biddingButtonsCount = tournament?.biddingButtonsCount || 3;
 
   const formatCurrency = (value) => `₹${Number(value || 0).toLocaleString()}`;
+
+  // Preview is read from the same server-side slab calculator used by Common BID.
+  // It is deliberately advisory: the bid action revalidates its state/version.
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentPlayer?._id || playerStatus !== 'bidding') {
+      setNextBidPreview(null);
+      setIsNextBidPreviewLoading(false);
+      return undefined;
+    }
+
+    const loadPreview = async () => {
+      setIsNextBidPreviewLoading(true);
+      try {
+        const token = localStorage.getItem('token');
+        const response = await apiRequest({
+          method: 'get',
+          path: `/api/auction/next-bid-preview?playerId=${encodeURIComponent(currentPlayer._id)}`,
+          headers: { Authorization: `Bearer ${token}` },
+          skipAuthRedirect: true
+        });
+        if (!cancelled) setNextBidPreview(Number(response.data?.nextBid) || null);
+      } catch {
+        if (!cancelled) setNextBidPreview(null);
+      } finally {
+        if (!cancelled) setIsNextBidPreviewLoading(false);
+      }
+    };
+
+    loadPreview();
+    return () => { cancelled = true; };
+  }, [currentPlayer?._id, currentBid, auctionVersion, playerStatus]);
 
   const resolveTeam = useCallback((teamRef) => {
     if (!teamRef) return null;
@@ -224,10 +264,13 @@ function ControlPanel() {
     setTeams,
     normalizeCategory,
     normalizeTeam,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
   });
 
   useControlPanelSocket({
     socketRef,
+    tournamentId: tournament?._id,
     setBiddingActive,
     setCurrentBid,
     currentBidRef,
@@ -257,6 +300,11 @@ function ControlPanel() {
     screenView,
     breakView,
     selectedSquadTeam,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
+    setCurrentPlayer,
+    setPlayerStatus,
+    playerStatusRef,
   });
 
   useEffect(() => {
@@ -289,27 +337,6 @@ function ControlPanel() {
     teamsRef.current = teams;
   }, [teams]);
 
-  useEffect(() => {
-    const syncInterval = setInterval(() => {
-      if (currentPlayerRef.current && socketRef.current) {
-        const p = currentPlayerRef.current;
-        const currentTeams = teamsRef.current || [];
-        const winningTeamObj = currentTeams.find((t) => t._id === biddingTeamRef.current || t.teamName === biddingTeamRef.current);
-        socketRef.current.emit('newLiveBid', {
-          bidAmount: currentBidRef.current,
-          teamId: winningTeamObj?._id || '',
-          teamName: winningTeamObj?.teamName || biddingTeamRef.current || '',
-          shortName: winningTeamObj?.shortName || '',
-          logoUrl: winningTeamObj?.logoUrl || winningTeamObj?.logo || '',
-          player: p,
-          status: playerStatusRef.current,
-          version: auctionVersionRef.current || undefined
-        });
-      }
-    }, 2000);
-    return () => clearInterval(syncInterval);
-  }, []);
-
   const {
     actionHistory,
     setActionHistory,
@@ -320,17 +347,25 @@ function ControlPanel() {
     currentBid,
     biddingTeam,
     playerStatus,
+    isAwaitingTeam,
     players,
     teams,
     activeBiddingList,
     teamBidActivity,
     setCurrentPlayer,
     setCurrentBid,
+    currentBidRef,
     setBiddingTeam,
+    biddingTeamRef,
     setPlayerStatus,
     setHasBiddingStarted,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
+    setBiddingActive,
+    auctionVersion,
+    auctionVersionRef,
+    setAuctionVersion,
     setPlayers,
-    setTeams,
     setActiveBiddingList,
     setTeamBidActivity,
     syncActiveBiddingState,
@@ -338,12 +373,11 @@ function ControlPanel() {
     fetchData,
     currentPlayerRef,
     playerStatusRef,
-    socketRef,
   });
 
   const pickRandomPlayer = async () => {
     if (isActionProcessingRef.current) return;
-    if (currentPlayer && playerStatus === 'bidding' && hasBiddingStarted) {
+    if (currentPlayer && playerStatus === 'bidding' && hasBiddingStarted && !isAwaitingTeam && Boolean(biddingTeam)) {
       alert('बिडिंग शुरू होने के बाद खिलाड़ी बदला नहीं जा सकता। पहले SOLD करें।');
       return;
     }
@@ -358,8 +392,6 @@ function ControlPanel() {
     setIsActionProcessing(true);
 
     try {
-      saveStateToHistory('PICK_PLAYER');
-
       let selectionPool = availablePlayers;
       if (playerOrderMode === 'category-random') {
         const fallbackOrder = Array.from(new Set(availablePlayers.map((player) => normalizeCategory(player.category))));
@@ -392,6 +424,7 @@ function ControlPanel() {
         return;
       }
 
+      saveStateToHistory('PICK_PLAYER');
       setCurrentPlayer(selected);
       currentPlayerRef.current = selected;
       setCurrentBid(selected.basePrice);
@@ -400,25 +433,14 @@ function ControlPanel() {
       setJumpBidTeam('');
       setCustomBid('');
       setHasBiddingStarted(false);
+      setIsAwaitingTeam(false);
+      if (isAwaitingTeamRef) isAwaitingTeamRef.current = false;
       setPlayerStatus('bidding');
       playerStatusRef.current = 'bidding';
       setBiddingActive(false);
       setActiveBiddingList([]);
       setTeamBidActivity({});
       syncActiveBiddingState('reset');
-
-      socketRef.current?.emit('newLiveBid', {
-        bidAmount: selected.basePrice,
-        teamId: '',
-        teamName: '',
-        shortName: '',
-        logoUrl: '',
-        player: selected,
-        status: 'bidding',
-        version: Number(result.data.state.version),
-        isRemote: false,
-        bidSource: 'onsite'
-      });
     } finally {
       isActionProcessingRef.current = false;
       setIsActionProcessing(false);
@@ -446,21 +468,11 @@ function ControlPanel() {
     setJumpBidTeam('');
     setCustomBid('');
     setHasBiddingStarted(false);
+    setIsAwaitingTeam(false);
+    if (isAwaitingTeamRef) isAwaitingTeamRef.current = false;
     setActiveBiddingList([]);
     setTeamBidActivity({});
     syncActiveBiddingState('reset');
-    socketRef.current?.emit('newLiveBid', {
-      bidAmount: currentPlayer.basePrice,
-      teamId: '',
-      teamName: '',
-      shortName: '',
-      logoUrl: '',
-      player: currentPlayer,
-      status: playerStatus,
-      version: newResetVersion,
-      isRemote: false,
-      bidSource: 'onsite'
-    });
     return true;
   };
 
@@ -472,11 +484,11 @@ function ControlPanel() {
     const targetTeamRef = options.soldTeamId || options.soldTeamName || biddingTeam;
     const winningTeam = resolveTeam(targetTeamRef);
     const soldPrice = Number(options.soldPrice || currentBid);
-    if (status === 'Sold' && !winningTeam) {
+    if (status === 'Sold' && (!winningTeam || isAwaitingTeam)) {
       alert('टीम सेलेक्ट करें!');
       return;
     }
-    if (status === 'Unsold' && hasBiddingStarted) {
+    if (status === 'Unsold' && hasBiddingStarted && !isAwaitingTeam && Boolean(biddingTeam)) {
       alert('बिडिंग शुरू होने के बाद खिलाड़ी को Unsold नहीं कर सकते।');
       return;
     }
@@ -485,18 +497,26 @@ function ControlPanel() {
     setIsActionProcessing(true);
 
     try {
-      saveStateToHistory(status.toUpperCase(), currentPlayer);
-
       const token = localStorage.getItem('token');
       const endpoint = status === 'Sold' ? `/api/players/sell/${currentPlayer._id}` : `/api/players/unsold/${currentPlayer._id}`;
       const payload = status === 'Sold' ? { teamId: winningTeam?._id, teamName: winningTeam?.teamName, soldPrice } : {};
 
-      await apiRequest({
+      const result = await apiRequest({
         method: 'put',
         path: endpoint,
         data: payload,
         headers: { Authorization: `Bearer ${token}` }
       });
+
+      saveStateToHistory(status.toUpperCase(), currentPlayer);
+
+      const newFinalVer = Number(result?.data?.state?.version);
+      if (Number.isFinite(newFinalVer) && newFinalVer > (auctionVersionRef.current || 0)) {
+        auctionVersionRef.current = newFinalVer;
+      }
+      if (Number.isFinite(newFinalVer) && newFinalVer > 0) {
+        setAuctionVersion(newFinalVer);
+      }
 
       const updatedPlayers = players.filter((p) => p._id !== currentPlayer._id);
       setPlayers(updatedPlayers);
@@ -504,22 +524,14 @@ function ControlPanel() {
       setPlayerStatus(status.toLowerCase());
       playerStatusRef.current = status.toLowerCase();
       setHasBiddingStarted(false);
+      setIsAwaitingTeam(false);
+      if (isAwaitingTeamRef) isAwaitingTeamRef.current = false;
       setDirectSellTeam('');
       setJumpBidTeam('');
       setCustomBid('');
       setActiveBiddingList([]);
       setTeamBidActivity({});
       syncActiveBiddingState('reset');
-
-      socketRef.current?.emit('newLiveBid', {
-        bidAmount: soldPrice,
-        teamId: winningTeam?._id || '',
-        teamName: winningTeam?.teamName || '',
-        shortName: winningTeam?.shortName || '',
-        logoUrl: winningTeam?.logoUrl || winningTeam?.logo || '',
-        player: currentPlayer,
-        status: status.toLowerCase()
-      });
 
       await Promise.all([fetchTeamsWithMaxBid(), fetchData()]);
     } catch (error) {
@@ -538,6 +550,8 @@ function ControlPanel() {
 
   const {
     updateBid,
+    handleCommonBid,
+    isCommonBidProcessing,
     handleCustomBidSubmit,
     handleToggleBidding,
     handleDirectBaseSell,
@@ -580,6 +594,12 @@ function ControlPanel() {
     setDirectSellTeam,
     finalizePlayer,
     screenView,
+    isAwaitingTeam,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
+    setCurrentPlayer,
+    setPlayerStatus,
+    playerStatusRef,
   });
 
   useEffect(() => {
@@ -606,6 +626,10 @@ function ControlPanel() {
         event.preventDefault();
         if (isActionProcessingRef.current) return;
         handleResetBid();
+      } else if (key === 'c') {
+        event.preventDefault();
+        if (isActionProcessingRef.current) return;
+        handleCommonBid();
       } else if (key === 'b') {
         event.preventDefault();
         setScreenView((prev) => {
@@ -649,6 +673,11 @@ function ControlPanel() {
     setBiddingTeam,
     setPlayerStatus,
     setHasBiddingStarted,
+    setIsAwaitingTeam,
+    isAwaitingTeamRef,
+    setBiddingActive,
+    auctionVersionRef,
+    setAuctionVersion,
     setActionHistory,
     setActiveBiddingList,
     setTeamBidActivity,
@@ -707,8 +736,9 @@ function ControlPanel() {
   );
 
   const activeBiddingTeamData = useMemo(() => {
+    if (isAwaitingTeam) return null;
     return resolveTeam(biddingTeam);
-  }, [biddingTeam, resolveTeam]);
+  }, [biddingTeam, resolveTeam, isAwaitingTeam]);
 
   const filteredTeams = useMemo(() => {
     const query = teamSearch.trim().toLowerCase();
@@ -720,7 +750,8 @@ function ControlPanel() {
       if (!matchesSearch) return false;
 
       if (teamFilter === 'can-bid') {
-        return currentBid + btn1 <= Number(team.maxBid || 0) && Number(team.remainingPurse || 0) >= currentBid + btn1;
+        const requiredBid = nextBidPreview || currentBid;
+        return requiredBid <= Number(team.maxBid || 0) && Number(team.remainingPurse || 0) >= requiredBid;
       }
       if (teamFilter === 'low-purse') {
         return Number(team.remainingPurse || 0) < 100000;
@@ -733,7 +764,7 @@ function ControlPanel() {
       }
       return true;
     });
-  }, [teams, teamSearch, teamFilter, currentBid, btn1, activeBiddingList, resolveTeam]);
+  }, [teams, teamSearch, teamFilter, currentBid, nextBidPreview, activeBiddingList, resolveTeam]);
 
   return (
     <div className="h-screen bg-slate-100 flex flex-col overflow-hidden text-slate-900 select-none">
@@ -754,10 +785,10 @@ function ControlPanel() {
         openResultsModal={openResultsModal}
         setShowSettingsModal={setShowSettingsModal}
         navigate={navigate}
-      />
-
+      />
+
       {/* 🌟 MAIN OPERATOR WORKSPACE 🌟 */}
-      <main className="flex-1 min-h-0 p-2.5 lg:p-3 overflow-hidden">
+      <main className="flex-1 min-h-0 p-2 overflow-hidden">
         {screenView === 'break' ? (
           <BreakModeManager
             setScreenView={setScreenView}
@@ -792,11 +823,12 @@ function ControlPanel() {
               biddingTeam={biddingTeam}
               getTeamLabel={getTeamLabel}
               currentBid={currentBid}
+              isAwaitingTeam={isAwaitingTeam}
             />
 
                         {/* 🌟 RIGHT COLUMN: BID STATUS, QUICK BIDS, ACTIVE BIDDERS & 16-TEAM GRID 🌟 */}
             <div
-              className={`lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3 flex flex-col overflow-hidden transition-all ${
+              className={`lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-2.5 flex flex-col overflow-hidden transition-all ${
                 !currentPlayer || playerStatus !== 'bidding' ? 'opacity-60 pointer-events-none' : ''
               }`}
             >
@@ -822,6 +854,12 @@ function ControlPanel() {
                 directSellTeam={directSellTeam}
                 setDirectSellTeam={setDirectSellTeam}
                 handleDirectBaseSell={handleDirectBaseSell}
+                handleCommonBid={handleCommonBid}
+                isCommonBidProcessing={isCommonBidProcessing}
+                isAwaitingTeam={isAwaitingTeam}
+                playerStatus={playerStatus}
+                nextBidPreview={nextBidPreview}
+                isNextBidPreviewLoading={isNextBidPreviewLoading}
               />
 
                             {/* 🌟 ACTIVE BIDDERS ZONE (MAX 4 TEAMS) (REQUIREMENT 3) 🌟 */}
@@ -830,13 +868,10 @@ function ControlPanel() {
                 biddingTeam={biddingTeam}
                 lastBidSource={lastBidSource}
                 formatCurrency={formatCurrency}
-                biddingButtonsCount={biddingButtonsCount}
                 biddingActive={biddingActive}
                 currentBid={currentBid}
-                btn1={btn1}
-                btn2={btn2}
-                btn3={btn3}
                 updateBid={updateBid}
+                isAwaitingTeam={isAwaitingTeam}
               />
 
               <TeamAuctionGrid
@@ -851,12 +886,9 @@ function ControlPanel() {
                 lastBidSource={lastBidSource}
                 activeBiddingTeams={activeBiddingTeams}
                 updateBid={updateBid}
-                btn1={btn1}
-                btn2={btn2}
-                btn3={btn3}
-                biddingButtonsCount={biddingButtonsCount}
                 formatCurrency={formatCurrency}
                 biddingActive={biddingActive}
+                isAwaitingTeam={isAwaitingTeam}
               />
             </div>
           </div>

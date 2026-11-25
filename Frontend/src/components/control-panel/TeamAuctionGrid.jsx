@@ -12,16 +12,13 @@ export default function TeamAuctionGrid({
   lastBidSource,
   activeBiddingTeams,
   updateBid,
-  btn1,
-  btn2,
-  btn3,
-  biddingButtonsCount,
   formatCurrency,
   biddingActive,
+  isAwaitingTeam = false,
 }) {
   return (
     <>
-              <div className="flex items-center justify-between gap-2 py-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-2 py-1 shrink-0">
                 <div className="flex items-center gap-1.5 flex-1 min-w-0">
                   <input
                     type="text"
@@ -92,21 +89,29 @@ export default function TeamAuctionGrid({
 
               {/* 🌟 20–50+ TEAMS COMPACT GRID (REQUIREMENTS 2 & 4, PHASE 5) 🌟 */}
               <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5 auto-rows-fr">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1">
                   {filteredTeams.map((team) => {
-                    const isHighestBidder = Boolean(biddingTeam) && (String(biddingTeam) === String(team._id) || biddingTeam === team.teamName);
+                    const isHighestBidder = !isAwaitingTeam && Boolean(biddingTeam) && (String(biddingTeam) === String(team._id) || biddingTeam === team.teamName);
+                    const isSquadFull = team.remainingRequiredPlayers !== undefined && team.remainingRequiredPlayers <= 0;
+                    const hasInsufficientPurse = currentBid > Number(team.remainingPurse || 0);
+                    const exceedsMaxBid = currentBid > Number(team.maxBid || 0);
+                    const canTeamBid = biddingActive && !isSquadFull && !hasInsufficientPurse && !exceedsMaxBid && !isHighestBidder;
+
                     return (
                       <div
                         key={team._id}
-                        className={`rounded-lg border p-1.5 transition-all flex flex-col justify-between ${
+                        onClick={() => {
+                          if (canTeamBid) updateBid(team._id);
+                        }}
+                        className={`rounded-lg border px-1.5 py-1 transition-all flex flex-col justify-between ${canTeamBid ? 'cursor-pointer hover:shadow-sm' : ''} ${
                           isHighestBidder
                             ? 'border-amber-400 bg-amber-50/80 ring-2 ring-amber-400/30 shadow-xs'
                             : 'border-slate-200 bg-white hover:border-blue-300 shadow-2xs'
                         }`}
                       >
-                        {/* ROW 1: TEAM NAME & PURSE */}
-                        <div className="flex justify-between items-center mb-0.5 gap-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                        {/* Team identity and purse */}
+                        <div className="flex justify-between items-start mb-0.5 gap-1">
+                          <div className="flex items-start gap-1.5 min-w-0 flex-1">
                             {team.logoUrl || team.logo ? (
                               <img src={team.logoUrl || team.logo} alt="" className="w-5 h-5 rounded object-contain bg-white border border-slate-200 shrink-0" />
                             ) : (
@@ -114,14 +119,27 @@ export default function TeamAuctionGrid({
                                 {team.shortName || team.teamName.slice(0, 2).toUpperCase()}
                               </div>
                             )}
-                            <h4 className="font-bold text-xs text-slate-900 truncate" title={team.teamName}>
-                              {team.shortName || team.teamName}
-                              {isHighestBidder && (
-                                <span className="ml-1 text-[9px] text-amber-900 bg-amber-200/90 px-1 py-0.2 rounded font-black shrink-0">
-                                  {lastBidSource === 'remote' ? '★ Leader (📱 Remote)' : '★ Leader (🏢 Onsite)'}
-                                </span>
+                            <div className="min-w-0 flex-1">
+                              <h4
+                                className="font-bold text-xs text-slate-900 leading-tight break-words"
+                                title={team.teamName}
+                                style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                              >
+                                {team.teamName}
+                              </h4>
+                              {(team.shortName || isHighestBidder) && (
+                                <div className="flex items-center gap-1 flex-wrap mt-0.5 leading-none">
+                                  {team.shortName && (
+                                    <span className="text-[9px] leading-none text-slate-500 font-extrabold">{team.shortName}</span>
+                                  )}
+                                  {isHighestBidder && (
+                                    <span className="text-[9px] leading-none text-amber-900 bg-amber-200/90 px-1 py-[1px] rounded font-black whitespace-nowrap">
+                                      {lastBidSource === 'remote' ? '★ Leader (📱 Remote)' : '★ Leader (🏢 Onsite)'}
+                                    </span>
+                                  )}
+                                </div>
                               )}
-                            </h4>
+                            </div>
                           </div>
                           <span
                             className={`font-black text-xs shrink-0 ${
@@ -133,52 +151,19 @@ export default function TeamAuctionGrid({
                         </div>
 
                         {/* ROW 2: MAX BID & NEED */}
-                        <div className="flex justify-between items-center text-[10px] text-slate-500 mb-1 leading-tight">
+                        <div className="flex justify-between items-center text-[10px] text-slate-500 mb-0.5 leading-tight">
                           <span className="font-semibold text-amber-700">Max: {formatCurrency(team.maxBid)}</span>
                           <span>Need {team.remainingRequiredPlayers}</span>
                         </div>
 
-                        {/* ROW 3: 3 INCREMENT BUTTONS */}
-                        <div className={`grid ${biddingButtonsCount === 1 ? 'grid-cols-1' : biddingButtonsCount === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-1`}>
-                          {biddingButtonsCount >= 1 && (
-                            <button
-                              disabled={
-                                !biddingActive ||
-                                currentBid + btn1 > Number(team.maxBid || 0) ||
-                                currentBid + btn1 > Number(team.remainingPurse || 0)
-                              }
-                              onClick={() => updateBid(team._id, btn1)}
-                              className="bg-blue-50 text-blue-800 font-bold rounded py-0.5 text-[10px] hover:bg-blue-100 border border-blue-200 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                            >
-                              {formatCurrency(currentBid + btn1)}
-                            </button>
-                          )}
-                          {biddingButtonsCount >= 2 && (
-                            <button
-                              disabled={
-                                !biddingActive ||
-                                currentBid + btn2 > Number(team.maxBid || 0) ||
-                                currentBid + btn2 > Number(team.remainingPurse || 0)
-                              }
-                              onClick={() => updateBid(team._id, btn2)}
-                              className="bg-blue-50 text-blue-800 font-bold rounded py-0.5 text-[10px] hover:bg-blue-100 border border-blue-200 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                            >
-                              {formatCurrency(currentBid + btn2)}
-                            </button>
-                          )}
-                          {biddingButtonsCount >= 3 && (
-                            <button
-                              disabled={
-                                !biddingActive ||
-                                currentBid + btn3 > Number(team.maxBid || 0) ||
-                                currentBid + btn3 > Number(team.remainingPurse || 0)
-                              }
-                              onClick={() => updateBid(team._id, btn3)}
-                              className="bg-blue-50 text-blue-800 font-bold rounded py-0.5 text-[10px] hover:bg-blue-100 border border-blue-200 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                            >
-                              {formatCurrency(currentBid + btn3)}
-                            </button>
-                          )}
+                        <div
+                          className={`h-4 rounded-md flex items-center justify-center text-[10px] font-black ${
+                            canTeamBid ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
+                          }`}
+                          title={canTeamBid ? 'Click this team card to place the server-calculated next bid.' : 'This team is not eligible for the current bid.'}
+                          aria-label={canTeamBid ? `Select ${team.teamName} for the next bid` : `${team.teamName} is unavailable`}
+                        >
+                          {isHighestBidder ? '♛' : isAwaitingTeam ? '⚡' : '▲'}
                         </div>
                       </div>
                     );
