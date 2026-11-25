@@ -11,6 +11,13 @@ const { getPolicyByPlanName, getEffectivePlanPolicy, resolveEffectivePlan } = re
 const { getAuctionStateForOrganizer, decorateTeamsWithMaxBid } = require('../utils/maxBid');
 const { mergeWithTournamentScope } = require('../utils/tournamentScope');
 const { setBiddingActive } = require('../utils/biddingState');
+const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
+const {
+    emitPublicAudienceUpdate,
+    emitPublicBiddingState,
+    emitPublicBreakSnapshot,
+    emitPublicCatalogRefresh
+} = require('../socket/publicSocketHandler');
 const AuctionState = require('../models/AuctionState');
 const {
     getTeamWithDynamicMaxBid,
@@ -116,6 +123,7 @@ router.post('/', async (req, res) => {
             organizer: req.user.id, tournament: req.tournamentScope.tournamentId
         });
         const savedPlayer = await newPlayer.save();
+        syncPublicPlayerMutation(req, { reason: 'player-added' });
         res.json(savedPlayer);
     } catch (error) { res.status(500).json({ message: "खिलाड़ी सेव करने में खराबी आ गई है!" }); }
 });
@@ -181,6 +189,7 @@ router.post('/bulk', async (req, res) => {
             };
         });
         
+        syncPublicPlayerMutation(req, { reason: 'players-bulk-added' });
         return res.json(responsePayload);
     } catch (error) {
         console.error("Bulk upload error:", error);
@@ -272,6 +281,33 @@ const emitTournamentAudienceUpdate = (req, payload) => {
     });
 };
 
+const syncPublicPlayerMutation = (
+    req,
+    { reason = 'player-updated', refreshBreak = false, biddingStopped = false, audiencePayload = null } = {}
+) => {
+    try {
+        const tournamentId = req.tournamentScope?.tournamentId;
+        if (!tournamentId) return;
+        invalidatePublicTournamentCache(tournamentId);
+        const io = req.app.get('io');
+        if (!io) return;
+        if (biddingStopped) {
+            emitPublicBiddingState(io, tournamentId, { biddingActive: false });
+        }
+        if (audiencePayload) {
+            emitPublicAudienceUpdate(io, tournamentId, audiencePayload);
+        }
+        if (refreshBreak) {
+            emitPublicBreakSnapshot(io, tournamentId);
+        }
+        if (reason) {
+            emitPublicCatalogRefresh(io, tournamentId, reason);
+        }
+    } catch {
+        // Public broadcast errors must never fail organizer player operations
+    }
+};
+
 router.put('/sell/:id', async (req, res) => {
     try {
         const { teamId, teamName, soldPrice } = req.body;
@@ -286,7 +322,7 @@ router.put('/sell/:id', async (req, res) => {
 
         emitTournamentBiddingStopped(req);
         const authoritativeBid = Number(responsePayload.state?.currentBid ?? responsePayload.player?.soldPrice ?? soldPrice ?? 0);
-        emitTournamentAudienceUpdate(req, {
+        const soldAudiencePayload = {
             bidAmount: authoritativeBid,
             currentBid: authoritativeBid,
             teamId: responsePayload.team?._id || '',
@@ -304,6 +340,13 @@ router.put('/sell/:id', async (req, res) => {
             bidSource: 'onsite',
             isAwaitingTeam: false,
             biddingActive: false
+        };
+        emitTournamentAudienceUpdate(req, soldAudiencePayload);
+        syncPublicPlayerMutation(req, {
+            reason: 'player-sold',
+            refreshBreak: true,
+            biddingStopped: true,
+            audiencePayload: soldAudiencePayload
         });
 
         return res.json(responsePayload);
@@ -328,7 +371,7 @@ router.put('/unsold/:id', async (req, res) => {
 
         emitTournamentBiddingStopped(req);
         const baseBid = Number(responsePayload.state?.currentBid ?? responsePayload.player?.basePrice ?? 0);
-        emitTournamentAudienceUpdate(req, {
+        const unsoldAudiencePayload = {
             bidAmount: baseBid,
             currentBid: baseBid,
             teamId: '',
@@ -346,6 +389,13 @@ router.put('/unsold/:id', async (req, res) => {
             bidSource: 'onsite',
             isAwaitingTeam: false,
             biddingActive: false
+        };
+        emitTournamentAudienceUpdate(req, unsoldAudiencePayload);
+        syncPublicPlayerMutation(req, {
+            reason: 'player-unsold',
+            refreshBreak: true,
+            biddingStopped: true,
+            audiencePayload: unsoldAudiencePayload
         });
 
         res.json(responsePayload);
@@ -364,9 +414,10 @@ router.put('/undo/:id', async (req, res) => {
             playerId: req.params.id
         });
 
+        let undoAudiencePayload = null;
         if (responsePayload?.state) {
             emitTournamentBiddingStopped(req);
-            emitTournamentAudienceUpdate(req, {
+            undoAudiencePayload = {
                 bidAmount: 0,
                 currentBid: 0,
                 teamId: '',
@@ -384,8 +435,15 @@ router.put('/undo/:id', async (req, res) => {
                 bidSource: 'onsite',
                 isAwaitingTeam: false,
                 biddingActive: false
-            });
+            };
+            emitTournamentAudienceUpdate(req, undoAudiencePayload);
         }
+        syncPublicPlayerMutation(req, {
+            reason: 'player-undone',
+            refreshBreak: true,
+            biddingStopped: Boolean(responsePayload?.state),
+            audiencePayload: undoAudiencePayload
+        });
 
         res.json(responsePayload);
     } catch (error) {
@@ -403,6 +461,7 @@ router.post('/restore-unsold', async (req, res) => {
             organizerId: req.user.id,
             tournamentScope: req.tournamentScope
         });
+        syncPublicPlayerMutation(req, { reason: 'unsold-restored', refreshBreak: true });
         res.json(responsePayload);
     } catch (error) {
         console.error("Restore unsold error:", error);
@@ -416,6 +475,7 @@ router.post('/bring-all-back', async (req, res) => {
             organizerId: req.user.id,
             tournamentScope: req.tournamentScope
         });
+        syncPublicPlayerMutation(req, { reason: 'players-restored', refreshBreak: true });
         res.json(responsePayload);
     } catch (error) {
         console.error("Bring all back error:", error);
@@ -431,7 +491,7 @@ router.post('/reset-auction', async (req, res) => {
         });
 
         emitTournamentBiddingStopped(req);
-        emitTournamentAudienceUpdate(req, {
+        const resetAudiencePayload = {
             bidAmount: 0,
             currentBid: 0,
             teamId: '',
@@ -449,6 +509,13 @@ router.post('/reset-auction', async (req, res) => {
             bidSource: 'onsite',
             isAwaitingTeam: false,
             biddingActive: false
+        };
+        emitTournamentAudienceUpdate(req, resetAudiencePayload);
+        syncPublicPlayerMutation(req, {
+            reason: 'auction-reset',
+            refreshBreak: true,
+            biddingStopped: true,
+            audiencePayload: resetAudiencePayload
         });
 
         res.json(responsePayload);
@@ -461,6 +528,7 @@ router.post('/reset-auction', async (req, res) => {
 router.delete('/:id', async (req, res) => {
     try {
         await Player.findOneAndDelete(mergeWithTournamentScope({ _id: req.params.id, organizer: req.user.id }, req.tournamentScope));
+        syncPublicPlayerMutation(req, { reason: 'player-deleted', refreshBreak: true });
         res.json({ message: "डिलीट हो गया!" });
     } catch (error) { res.status(500).json({ message: "एरर!" }); }
 });
@@ -476,6 +544,7 @@ router.put('/approval/:id', async (req, res) => {
             player.soldPrice = 0;
         }
         await player.save();
+        syncPublicPlayerMutation(req, { reason: 'player-approval-updated', refreshBreak: true });
         res.json({ message: "Status Updated", player });
     } catch (error) { res.status(500).json({ message: "Error" }); }
 });
@@ -487,6 +556,7 @@ router.put('/update-price/:id', async (req, res) => {
         const basePrice = Number(req.body.basePrice);
         if (!Number.isFinite(basePrice) || basePrice < 0) return res.status(400).json({ message: "Invalid base price" });
         player.basePrice = basePrice; await player.save();
+        syncPublicPlayerMutation(req, { reason: 'player-price-updated' });
         res.json({ message: "Price Updated", player });
     } catch (error) { res.status(500).json({ message: "Error" }); }
 });
@@ -499,6 +569,7 @@ router.put('/update-photo/:id', async (req, res) => {
         if (!photoUrl || typeof photoUrl !== 'string') return res.status(400).json({ success: false, message: "Invalid photo URL" });
         player.photoUrl = photoUrl;
         await player.save();
+        syncPublicPlayerMutation(req, { reason: 'player-photo-updated', refreshBreak: true });
         res.json({ success: true, message: "Photo Updated", player });
     } catch (error) { res.status(500).json({ success: false, message: "Error updating photo" }); }
 });
@@ -511,6 +582,7 @@ router.put('/update-category/:id', async (req, res) => {
         const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
         player.category = category;
         await player.save();
+        syncPublicPlayerMutation(req, { reason: 'player-category-updated', refreshBreak: true });
 
         res.json({ message: "Category Updated", player });
     } catch (error) { res.status(500).json({ message: "Error" }); }
@@ -577,6 +649,7 @@ router.put('/make-icon/:id', async (req, res) => {
             responsePayload = { message: 'Icon Assigned!', player, team: teamUpdate };
         });
 
+        syncPublicPlayerMutation(req, { reason: 'player-icon-assigned', refreshBreak: true });
         return res.json(responsePayload);
     } catch (error) {
         if (error.message === 'PLAYER_NOT_FOUND') return res.status(404).json({ message: 'Player not found' });
@@ -628,6 +701,7 @@ router.put('/remove-icon/:id', async (req, res) => {
             };
         });
 
+        syncPublicPlayerMutation(req, { reason: 'player-icon-removed', refreshBreak: true });
         return res.json(responsePayload);
     } catch (error) {
         if (error.message === 'PLAYER_NOT_FOUND') return res.status(404).json({ success: false, message: 'Player not found' });

@@ -8,12 +8,22 @@ const { getEffectivePlanPolicy, resolveEffectivePlan } = require('../utils/planP
 const { validateSessionById, validateTeamOwnerSession, revokeSessionById, getJwtSecret } = require('../utils/sessionAuth');
 const { isBiddingActive, setBiddingActive, registerOperatorSocket, removeOperatorSocket, hasActiveOperators } = require('../utils/biddingState');
 const auctionService = require('../services/auctionService');
+const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
+const {
+    initPublicSockets,
+    emitPublicAudienceUpdate,
+    emitPublicScreenConfig,
+    emitPublicBiddingState,
+    emitPublicBreakSnapshot
+} = require('./publicSocketHandler');
 
 const organizerActiveBids = new Map();
 const organizerScreenConfigs = new Map();
 const organizerBreakSnapshots = new Map();
 
 function initAuctionSockets(io) {
+    initPublicSockets(io);
+
     io.use((socket, next) => {
         try {
             const token = socket.handshake.auth?.token;
@@ -287,6 +297,11 @@ function initAuctionSockets(io) {
 
                 broadcastToTournament('updateAudienceScreen', liveBidPayload);
                 broadcastToTournament('activeBiddingUpdate', { lastBidActions: nextList });
+                invalidatePublicTournamentCache(socket.teamOwner.tournamentId);
+                emitPublicAudienceUpdate(io, socket.teamOwner.tournamentId, {
+                    ...liveBidPayload,
+                    biddingActive: isBiddingActive(socket.teamOwner.organizerId)
+                });
 
                 if (typeof callback === 'function') {
                     callback({
@@ -340,7 +355,8 @@ function initAuctionSockets(io) {
                 bidSource: data?.bidSource || (data?.isRemote ? 'remote' : 'onsite'),
                 biddingActive: data?.biddingActive !== undefined ? Boolean(data.biddingActive) : isBiddingActive(socket.organizerId)
             };
-            broadcastToTournament('updateAudienceScreen', payload, false); 
+            broadcastToTournament('updateAudienceScreen', payload, false);
+            emitPublicAudienceUpdate(io, socket.tournamentId, payload);
         });
 
         socket.on('activeBiddingUpdate', (payload = {}) => {
@@ -386,6 +402,8 @@ function initAuctionSockets(io) {
 
             organizerScreenConfigs.set(tournamentKey, nextConfig);
             broadcastToTournament('liveScreenConfigUpdate', nextConfig);
+            invalidatePublicTournamentCache(socket.tournamentId);
+            emitPublicScreenConfig(io, socket.tournamentId, nextConfig);
 
             if (nextConfig.screenView === 'break') {
                 setBiddingActive(socket.organizerId, false);
@@ -394,15 +412,21 @@ function initAuctionSockets(io) {
                     organizerId: socket.organizerId,
                     tournamentId: socket.tournamentId
                 });
+                emitPublicBiddingState(io, socket.tournamentId, { biddingActive: false });
+                emitPublicBreakSnapshot(io, socket.tournamentId);
             }
 
             Tournament.findOneAndUpdate(
                 { _id: socket.tournamentId, organizer: socket.organizerId },
                 { $set: { liveScreenConfig: nextConfig } },
                 { returnDocument: 'after' }
-            ).catch((error) => {
-                console.error('Failed to persist liveScreenConfig:', error.message);
-            });
+            )
+                .then(() => {
+                    invalidatePublicTournamentCache(socket.tournamentId);
+                })
+                .catch((error) => {
+                    console.error('Failed to persist liveScreenConfig:', error.message);
+                });
         });
 
         socket.on('breakDataSnapshotUpdate', (payload = null) => {
@@ -434,6 +458,7 @@ function initAuctionSockets(io) {
                 organizerId: socket.organizerId,
                 tournamentId: socket.tournamentId
             });
+            emitPublicBiddingState(io, socket.tournamentId, { biddingActive: active });
 
             if (typeof callback === 'function') {
                 callback({ success: true, biddingActive: active });
@@ -451,6 +476,7 @@ function initAuctionSockets(io) {
                         organizerId: socket.organizerId,
                         tournamentId: socket.tournamentId
                     });
+                    emitPublicBiddingState(io, socket.tournamentId, { biddingActive: false });
                 }
             }
             console.log(`❌ organizer ${socket.organizerId} disconnected from live socket`);

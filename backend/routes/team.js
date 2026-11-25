@@ -8,8 +8,24 @@ const { getPolicyByPlanName, getEffectivePlanPolicy, resolveEffectivePlan } = re
 const { getAuctionStateForOrganizer, decorateTeamsWithMaxBid } = require('../utils/maxBid');
 const { getOrganizerTournamentScope, mergeWithTournamentScope } = require('../utils/tournamentScope');
 const { revokeTeamOwnerSessions } = require('../utils/sessionAuth');
+const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
+const { emitPublicBreakSnapshot, emitPublicCatalogRefresh } = require('../socket/publicSocketHandler');
 
 const router = express.Router();
+
+const syncPublicTeamMutation = (req, reason) => {
+  try {
+    const tournamentId = req.tournamentScope?.tournamentId;
+    if (!tournamentId) return;
+    invalidatePublicTournamentCache(tournamentId);
+    const io = req.app.get('io');
+    if (!io) return;
+    emitPublicBreakSnapshot(io, tournamentId);
+    emitPublicCatalogRefresh(io, tournamentId, reason);
+  } catch {
+    // Public broadcast errors must never affect organizer team operations
+  }
+};
 
 router.use(fetchOrganizer);
 router.use(fetchTournamentScope);
@@ -71,6 +87,7 @@ router.post('/', async (req, res) => {
 
     if (req.user.role === 'SuperAdmin' && !req.user.isImpersonated) {
       const savedTeam = await new Team(teamPayload).save();
+      syncPublicTeamMutation(req, 'team-created');
       return res.json(savedTeam);
     }
 
@@ -89,6 +106,7 @@ router.post('/', async (req, res) => {
     }
 
     const savedTeam = await new Team(teamPayload).save();
+    syncPublicTeamMutation(req, 'team-created');
     return res.json(savedTeam);
   } catch (error) {
     console.error('Team create error:', error.message);
@@ -249,6 +267,7 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ message: 'टीम नहीं मिली।' });
     }
 
+    syncPublicTeamMutation(req, 'team-updated');
     return res.status(200).json(updatedTeam);
   } catch (error) {
     console.error('Team update error:', error.message);
@@ -282,6 +301,7 @@ router.delete('/:id', async (req, res) => {
 
     await Team.deleteOne(mergeWithTournamentScope({ _id: req.params.id, organizer: req.user.id }, req.tournamentScope));
     await revokeTeamOwnerSessions(teamToDelete._id);
+    syncPublicTeamMutation(req, 'team-deleted');
 
     return res.json({ message: 'टीम डिलीट हो गई।', team: teamToDelete });
   } catch (error) {

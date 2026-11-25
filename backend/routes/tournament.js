@@ -4,6 +4,7 @@ const router = express.Router();
 const Tournament = require('../models/Tournament');
 const fetchOrganizer = require('../middleware/fetchOrganizer');
 const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
+const { emitPublicAccessUpdated, emitPublicCatalogRefresh } = require('../socket/publicSocketHandler');
 const {
     validateAutoIncrementSlabs,
     getEffectiveAutoIncrementSlabs,
@@ -67,6 +68,15 @@ router.post('/', async (req, res) => {
 
             await tournament.save();
             invalidatePublicTournamentCache(tournament._id);
+            try {
+                const io = req.app.get('io');
+                emitPublicCatalogRefresh(io, tournament._id, 'tournament-updated');
+                if (typeof isPublicLiveEnabled === 'boolean') {
+                    emitPublicAccessUpdated(io, tournament._id, tournament.isPublicLiveEnabled !== false);
+                }
+            } catch {
+                // Non-blocking public broadcast
+            }
             const resObj = tournament.toObject();
             resObj.autoIncrementSlabs = getEffectiveAutoIncrementSlabs(tournament);
             resObj.isPublicLiveEnabled = tournament.isPublicLiveEnabled !== false;
@@ -89,6 +99,7 @@ router.post('/', async (req, res) => {
                 organizer: req.user.id
             });
             await newTournament.save();
+            invalidatePublicTournamentCache(newTournament._id);
             const resObj = newTournament.toObject();
             resObj.autoIncrementSlabs = getEffectiveAutoIncrementSlabs(newTournament);
             resObj.isPublicLiveEnabled = newTournament.isPublicLiveEnabled !== false;
@@ -180,6 +191,11 @@ router.patch('/public-live-status', async (req, res) => {
         }
 
         invalidatePublicTournamentCache(tournament._id);
+        try {
+            await emitPublicAccessUpdated(req.app.get('io'), tournament._id, tournament.isPublicLiveEnabled !== false);
+        } catch {
+            // Non-blocking public broadcast
+        }
 
         return res.json({
             success: true,
