@@ -29,6 +29,7 @@ const tournamentSchema = new mongoose.Schema({
         default: () => DEFAULT_AUTO_INCREMENT_SLABS.map(s => ({ ...s }))
     },
     isRegistrationOpen: { type: Boolean, default: true },
+    isPublicLiveEnabled: { type: Boolean, default: true },
     
     customFields: [{
         label: { type: String, required: true }, 

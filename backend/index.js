@@ -32,6 +32,7 @@ app.use('/api/auction', require('./routes/auction'));
 app.use('/api/tournament', require('./routes/tournament'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/plans', require('./routes/plan'));
+app.use('/api/public/tournaments', require('./routes/publicTournament'));
 
 mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/cricket_auction')
     .then(() => console.log('Database Connection Successful! (गोडाउन से जुड़ गए)'))

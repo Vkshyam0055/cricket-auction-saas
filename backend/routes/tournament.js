@@ -1,7 +1,9 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Tournament = require('../models/Tournament');
 const fetchOrganizer = require('../middleware/fetchOrganizer');
+const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
 const {
     validateAutoIncrementSlabs,
     getEffectiveAutoIncrementSlabs,
@@ -16,6 +18,7 @@ router.get('/', async (req, res) => {
         if (!tournament) return res.json(null);
         const data = tournament.toObject();
         data.autoIncrementSlabs = getEffectiveAutoIncrementSlabs(tournament);
+        data.isPublicLiveEnabled = tournament.isPublicLiveEnabled !== false;
         res.json(data);
     } catch (error) { res.status(500).json({ message: "टूर्नामेंट लाने में दिक्कत!" }); }
 });
@@ -25,7 +28,7 @@ router.post('/', async (req, res) => {
         const { 
             name, logoUrl, tournamentPoster, venue, teamBudget, minPlayersPerTeam, 
             bidButton1, bidButton2, bidButton3, biddingButtonsCount, customFields, upiQrUrl, upiId, paymentMessage,
-            autoIncrementSlabs
+            autoIncrementSlabs, isPublicLiveEnabled
         } = req.body;
 
         let validatedSlabs = undefined;
@@ -58,10 +61,15 @@ router.post('/', async (req, res) => {
             tournament.upiQrUrl = upiQrUrl || '';
             tournament.upiId = upiId || '';
             tournament.paymentMessage = paymentMessage || '';
+            if (typeof isPublicLiveEnabled === 'boolean') {
+                tournament.isPublicLiveEnabled = isPublicLiveEnabled;
+            }
 
             await tournament.save();
+            invalidatePublicTournamentCache(tournament._id);
             const resObj = tournament.toObject();
             resObj.autoIncrementSlabs = getEffectiveAutoIncrementSlabs(tournament);
+            resObj.isPublicLiveEnabled = tournament.isPublicLiveEnabled !== false;
             res.json({ message: "टूर्नामेंट अपडेट हो गया!", tournament: resObj });
         } else {
             const newTournament = new Tournament({ 
@@ -77,11 +85,13 @@ router.post('/', async (req, res) => {
                 upiQrUrl: upiQrUrl || '',
                 upiId: upiId || '',
                 paymentMessage: paymentMessage || '',
+                isPublicLiveEnabled: typeof isPublicLiveEnabled === 'boolean' ? isPublicLiveEnabled : true,
                 organizer: req.user.id
             });
             await newTournament.save();
             const resObj = newTournament.toObject();
             resObj.autoIncrementSlabs = getEffectiveAutoIncrementSlabs(newTournament);
+            resObj.isPublicLiveEnabled = newTournament.isPublicLiveEnabled !== false;
             res.json({ message: "नया टूर्नामेंट बन गया!", tournament: resObj });
         }
     } catch (error) { res.status(500).json({ message: "टूर्नामेंट सेव करने में दिक्कत!" }); }
@@ -126,6 +136,64 @@ router.patch('/registration-status', async (req, res) => {
         
         res.json({ message: 'Status updated', tournament });
     } catch (error) { res.status(500).json({ message: 'Update failed' }); }
+});
+
+router.patch('/public-live-status', async (req, res) => {
+    try {
+        const { isPublicLiveEnabled } = req.body || {};
+        if (typeof isPublicLiveEnabled !== 'boolean') {
+            return res.status(400).json({
+                success: false,
+                message: 'isPublicLiveEnabled must be a boolean'
+            });
+        }
+
+        const organizerId = req.organizerId || req.user?.id;
+        const requestedTournamentId =
+            req.body?.tournamentId ||
+            req.query?.tournamentId ||
+            req.headers?.['x-tournament-id'] ||
+            null;
+
+        const filter = { organizer: organizerId };
+        if (requestedTournamentId) {
+            if (!mongoose.Types.ObjectId.isValid(requestedTournamentId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid tournament ID'
+                });
+            }
+            filter._id = requestedTournamentId;
+        }
+
+        const tournament = await Tournament.findOneAndUpdate(
+            filter,
+            { $set: { isPublicLiveEnabled } },
+            { returnDocument: 'after' }
+        );
+
+        if (!tournament) {
+            return res.status(404).json({
+                success: false,
+                message: 'Tournament not found'
+            });
+        }
+
+        invalidatePublicTournamentCache(tournament._id);
+
+        return res.json({
+            success: true,
+            message: 'Public live access status updated',
+            data: {
+                isPublicLiveEnabled: tournament.isPublicLiveEnabled !== false
+            }
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to update public live access status'
+        });
+    }
 });
 
 module.exports = router;

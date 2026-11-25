@@ -140,11 +140,42 @@ const resetPasswordMiddleware = (req, res, next) => {
   next();
 };
 
+// 3. Public Live Hub limits:
+// IP limit: max 120 requests per minute
+const publicHubIpLimiter = new MemoryRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: 'Too many requests to public live hub. Please try again shortly.'
+});
+
+const publicHubRateLimitMiddleware = (req, res, next) => {
+  const forwarded = typeof req.headers['x-forwarded-for'] === 'string'
+    ? req.headers['x-forwarded-for'].split(',')[0].trim()
+    : '';
+  const ip = forwarded || req.ip || req.socket?.remoteAddress || 'unknown-ip';
+  const ipKey = `pub_hub_ip_${ip}`;
+
+  const ipCheck = publicHubIpLimiter.isRateLimited(ipKey);
+  if (ipCheck.limited) {
+    res.setHeader('Retry-After', ipCheck.retryAfterSeconds);
+    return res.status(429).json({
+      success: false,
+      message: publicHubIpLimiter.message,
+      code: 'RATE_LIMITED',
+      retryAfter: ipCheck.retryAfterSeconds
+    });
+  }
+
+  next();
+};
+
 module.exports = {
   MemoryRateLimiter,
   forgotPasswordIpLimiter,
   forgotPasswordEmailLimiter,
   resetPasswordIpLimiter,
+  publicHubIpLimiter,
   forgotPasswordMiddleware,
-  resetPasswordMiddleware
+  resetPasswordMiddleware,
+  publicHubRateLimitMiddleware
 };
