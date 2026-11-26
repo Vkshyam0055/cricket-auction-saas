@@ -1,8 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { MapPin, Shield, Trophy, Users, Wallet } from 'lucide-react';
 import { usePublicAuctionStream } from '../hooks/usePublicAuctionStream';
-import { DISPLAY_MODES } from '../components/live-screen/liveScreenConstants';
+import { getDisplayTheme } from '../components/live-screen/liveScreenConstants';
 import { createTeamResolver } from '../components/live-screen/teamResolver';
+import {
+  deriveLiveStageState,
+  getAccurateSoldCount
+} from '../components/live-screen/liveStageState';
+import {
+  BroadcastStatusBadge,
+  CurrencyValue,
+  TeamCrestBadge
+} from '../components/live-screen/BroadcastPrimitives';
 import BreakViewRenderer from '../components/live-screen/BreakViewRenderer';
 import LiveAuctionStage from '../components/live-screen/LiveAuctionStage';
 import SoldUnsoldOverlay from '../components/live-screen/SoldUnsoldOverlay';
@@ -32,9 +42,206 @@ const ERROR_COPY = {
   NETWORK_ERROR: {
     badge: 'Offline',
     title: 'Connection Interrupted',
-    accent: 'border-slate-600 bg-slate-800/80 text-slate-200'
+    accent: 'border-[#383F4E] bg-[#181C24] text-[#F5F7FA]'
   }
 };
+
+function TournamentStandbyShowcase({
+  tournament,
+  teams = [],
+  players = [],
+  breakSnapshot,
+  soldCount = 0,
+  unsoldCount = 0,
+  leftCount = 0,
+  modeTheme
+}) {
+  const [failedPosterUrl, setFailedPosterUrl] = useState('');
+
+  const tournamentName = tournament?.name || 'Cricket Auction';
+  const venue = String(tournament?.venue || '').trim();
+  const minSquad = Number(tournament?.minPlayersPerTeam || 15);
+  const teamBudget = Number(tournament?.teamBudget || 0);
+  const totalPoolPlayers = Math.max(
+    soldCount + unsoldCount + leftCount,
+    Array.isArray(players) ? players.length : 0
+  );
+  const isPreAuction = soldCount === 0 && unsoldCount === 0;
+  const posterUrl = String(tournament?.tournamentPoster || '').trim();
+  const showPoster = Boolean(posterUrl && failedPosterUrl !== posterUrl);
+  const squadsByTeam = breakSnapshot?.squadsByTeam || {};
+
+  const statCards = [
+    { label: 'Teams', value: teams.length, isCurrency: false, Icon: Shield },
+    { label: 'Players in Pool', value: totalPoolPlayers, isCurrency: false, Icon: Users },
+    { label: 'Purse / Team', value: teamBudget, isCurrency: true, Icon: Wallet },
+    { label: 'Min Squad', value: minSquad, isCurrency: false, Icon: Trophy },
+    { label: 'Sold / Left', value: `${soldCount} / ${leftCount}`, isCurrency: false, Icon: Users }
+  ];
+
+  const teamColsClass = teams.length <= 4
+    ? 'grid-cols-2 lg:grid-cols-4'
+    : teams.length === 5
+      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+      : teams.length === 6
+        ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+        : teams.length <= 8
+          ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-4'
+          : teams.length <= 12
+            ? 'grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+            : teams.length <= 16
+              ? 'grid-cols-4 lg:grid-cols-8'
+              : 'grid-cols-4 lg:grid-cols-8 xl:grid-cols-10';
+
+  const isCompactTeams = teams.length > 6;
+
+  return (
+    <div className="h-full flex flex-col justify-between gap-3 lg:gap-4 min-h-0">
+      {/* Main Tournament Showcase Card */}
+      <div
+        className={`flex-1 min-h-0 rounded-3xl border shadow-lg p-5 lg:p-7 flex flex-col justify-between gap-4 overflow-hidden ${modeTheme.surface} ${modeTheme.borderStrong || modeTheme.border}`}
+      >
+        {/* Top Row: Identity + Optional Poster */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="flex-1 min-w-0 flex flex-col items-center lg:items-start text-center lg:text-left justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3">
+              <TeamCrestBadge
+                logoUrl={tournament?.logoUrl}
+                teamName={tournamentName}
+                theme={modeTheme}
+                sizeClass="w-16 h-16 lg:w-20 lg:h-20"
+                roundedClass="rounded-2xl"
+                textClass="text-lg lg:text-xl"
+              />
+              <BroadcastStatusBadge
+                variant="standby"
+                label={isPreAuction ? 'AUCTION STARTING SOON' : 'AUCTION STANDBY'}
+                theme={modeTheme}
+              />
+            </div>
+
+            <h2
+              className={`text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.06] break-words max-w-full ${modeTheme.headingText}`}
+            >
+              {tournamentName}
+            </h2>
+
+            {venue ? (
+              <div className={`inline-flex items-center gap-2 text-sm lg:text-lg font-semibold ${modeTheme.mutedText}`}>
+                <MapPin className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${modeTheme.accentGoldText}`} />
+                <span className="truncate">{venue}</span>
+              </div>
+            ) : null}
+
+            <p className={`text-xs lg:text-sm font-medium ${modeTheme.subtleText || modeTheme.mutedText}`}>
+              Waiting for the auctioneer to bring the next player onto the stage.
+            </p>
+          </div>
+
+          {showPoster ? (
+            <div
+              className={`hidden md:flex shrink-0 h-full max-h-[210px] lg:max-h-[250px] aspect-[16/10] rounded-2xl border overflow-hidden items-center justify-center ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+            >
+              <img
+                src={posterUrl}
+                alt={`${tournamentName} Poster`}
+                onError={() => setFailedPosterUrl(posterUrl)}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Horizontal Row of 5 Tournament Stat Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 lg:gap-3 shrink-0">
+          {statCards.map((stat) => {
+            const StatIcon = stat.Icon;
+            return (
+              <div
+                key={stat.label}
+                className={`rounded-2xl border px-3.5 py-2.5 lg:px-4 lg:py-3 flex flex-col justify-between ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-wider ${modeTheme.mutedText}`}>
+                    {stat.label}
+                  </span>
+                  <StatIcon className={`w-3.5 h-3.5 shrink-0 ${modeTheme.accentGoldText}`} />
+                </div>
+                <div className={`mt-1 text-xl lg:text-2xl font-black tabular-nums leading-tight ${stat.isCurrency ? modeTheme.bidText : modeTheme.headingText}`}>
+                  {stat.isCurrency ? (
+                    <CurrencyValue value={stat.value} compact />
+                  ) : (
+                    <span>{stat.value}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom Teams Purse & Squad Strip */}
+      <div className={`rounded-2xl border px-3.5 py-2.5 shrink-0 ${modeTheme.surface} ${modeTheme.border}`}>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-widest ${modeTheme.mutedText}`}>
+            Franchise Standings & Remaining Purse
+          </span>
+          <span className={`text-[10px] lg:text-[11px] font-bold tabular-nums ${modeTheme.subtleText || modeTheme.mutedText}`}>
+            {teams.length} {teams.length === 1 ? 'Team' : 'Teams'}
+          </span>
+        </div>
+
+        {teams.length === 0 ? (
+          <p className={`text-xs font-semibold py-2 text-center ${modeTheme.mutedText}`}>
+            Participating franchises will appear here once registered.
+          </p>
+        ) : (
+          <div className={`grid gap-2 ${teamColsClass}`}>
+            {teams.map((team) => {
+              const teamIdStr = team?._id ? String(team._id) : '';
+              const squadList = (teamIdStr && squadsByTeam[teamIdStr]) || squadsByTeam[team.teamName] || [];
+              const boughtCount = Math.max(Number(team.squadCount || 0), squadList.length);
+
+              return (
+                <div
+                  key={team._id || team.teamName}
+                  className={`rounded-xl border flex items-center gap-2 min-w-0 ${
+                    isCompactTeams ? 'px-2 py-1.5' : 'px-2.5 py-2'
+                  } ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+                >
+                  <TeamCrestBadge
+                    logoUrl={team.logoUrl || team.logo}
+                    teamName={team.teamName}
+                    shortName={team.shortName}
+                    theme={modeTheme}
+                    sizeClass={isCompactTeams ? 'w-7 h-7' : 'w-8 h-8'}
+                    roundedClass="rounded-lg"
+                    textClass="text-[10px]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`font-extrabold truncate ${isCompactTeams ? 'text-[11px]' : 'text-xs'} ${modeTheme.headingText}`}>
+                        {team.shortName || team.teamName}
+                      </span>
+                      <span className={`text-[10px] font-bold tabular-nums shrink-0 ${modeTheme.mutedText}`}>
+                        {boughtCount}/{minSquad}
+                      </span>
+                    </div>
+                    <CurrencyValue
+                      value={team.remainingPurse || 0}
+                      compact
+                      className={`block font-black leading-tight ${isCompactTeams ? 'text-[11px]' : 'text-xs'} ${modeTheme.bidText}`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function PublicProjectorScreen() {
   const { tournamentId } = useParams();
@@ -45,12 +252,15 @@ function PublicProjectorScreen() {
     connectionStatus,
     tournament,
     teams,
+    players,
     currentPlayer,
     liveBid,
     liveTeam,
     liveTeamData,
     playerStatus,
     isAwaitingTeam,
+    biddingActive,
+    isOperatorOnline,
     screenConfig,
     breakSnapshot,
     refresh
@@ -63,7 +273,7 @@ function PublicProjectorScreen() {
     getTeamLogo
   } = useMemo(() => createTeamResolver(teams), [teams]);
 
-  const activeBidderTeam = (liveTeam || liveTeamData)
+  const activeBidderTeam = (!isAwaitingTeam && (liveTeam || liveTeamData))
     ? (resolveTeam(liveTeamData) || resolveTeam(liveTeam) || liveTeamData)
     : null;
   const activeBidderLogo = activeBidderTeam ? getTeamLogo(activeBidderTeam) : '';
@@ -79,15 +289,57 @@ function PublicProjectorScreen() {
     selectedSquadTeam
   } = screenConfig;
 
-  const modeTheme = DISPLAY_MODES[displayMode] || DISPLAY_MODES.night;
+  const modeTheme = getDisplayTheme(displayMode);
   const isRetriable = errorCode === 'NETWORK_ERROR' || errorCode === 'RATE_LIMITED';
-  const watermarkClass = displayMode === 'night'
-    ? 'bg-slate-950/65 border-white/15 text-white/80'
-    : 'bg-white/80 border-slate-300/80 text-slate-700';
+
+  const stageState = useMemo(
+    () =>
+      deriveLiveStageState({
+        currentPlayer,
+        liveBid,
+        liveTeam,
+        isAwaitingTeam,
+        biddingActive,
+        playerStatus,
+        isOperatorOnline
+      }),
+    [currentPlayer, liveBid, liveTeam, isAwaitingTeam, biddingActive, playerStatus, isOperatorOnline]
+  );
+
+  const soldCount = getAccurateSoldCount({
+    summary: breakSnapshot?.summary,
+    soldPlayers: breakSnapshot?.soldPlayers,
+    players
+  });
+  const unsoldCount = breakSnapshot?.summary?.unsoldPlayers !== undefined
+    ? Number(breakSnapshot.summary.unsoldPlayers || 0)
+    : (Array.isArray(players)
+      ? players.filter((p) => ['unsold', 'passed'].includes(String(p?.auctionStatus || '').trim().toLowerCase())).length
+      : 0);
+  const leftCount = breakSnapshot?.summary?.readyForAuction !== undefined
+    ? Number(breakSnapshot.summary.readyForAuction || 0)
+    : (Array.isArray(players)
+      ? players.filter((p) => ['readyforauction', 'ready'].includes(String(p?.auctionStatus || '').trim().toLowerCase())).length
+      : 0);
+
+  let headerBadge = { variant: 'live', label: 'LIVE', pulseDot: true };
+  if (screenView === 'break') {
+    headerBadge = { variant: 'break', label: 'BREAK', pulseDot: false };
+  } else if (stageState.shouldShowStandby || stageState.stagePhase === 'idle') {
+    headerBadge = { variant: 'standby', label: 'STANDBY', pulseDot: false };
+  } else if (stageState.isIntroStage) {
+    headerBadge = { variant: 'standby', label: 'PLAYER INTRO', pulseDot: false };
+  } else if (stageState.isBiddingPausedMidBid) {
+    headerBadge = { variant: 'paused', label: 'PAUSED', pulseDot: false };
+  } else if (stageState.stagePhase === 'sold') {
+    headerBadge = { variant: 'sold', label: 'SOLD', pulseDot: false };
+  } else if (stageState.stagePhase === 'unsold') {
+    headerBadge = { variant: 'unsold', label: 'UNSOLD', pulseDot: false };
+  }
 
   const brandWatermark = (
     <div
-      className={`pointer-events-none select-none fixed bottom-2.5 right-3.5 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border shadow-sm opacity-85 ${watermarkClass}`}
+      className={`pointer-events-none select-none fixed bottom-2.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border shadow-sm ${modeTheme.watermark}`}
     >
       <img
         src="/branding/clm-app-icon-180.png"
@@ -102,7 +354,7 @@ function PublicProjectorScreen() {
     return (
       <>
         <PublicBrandSplash isReady={false} />
-        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-[#0F1419]" />
+        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-[#0A0C0F]" />
       </>
     );
   }
@@ -112,22 +364,22 @@ function PublicProjectorScreen() {
     return (
       <>
         <PublicBrandSplash isReady />
-        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-slate-950 text-white flex items-center justify-center p-6">
-          <div className="max-w-lg w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-2xl">
+        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-[#0A0C0F] text-[#F5F7FA] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full rounded-3xl border border-[#262B36] bg-[#12151B] p-8 text-center shadow-2xl">
             <span className={`inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-4 ${copy.accent}`}>
               {copy.badge}
             </span>
             <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-white mb-3">
               {copy.title}
             </h1>
-            <p className="text-sm lg:text-base text-slate-300 leading-relaxed">
+            <p className="text-sm lg:text-base text-[#9CA3AF] leading-relaxed">
               {errorMessage}
             </p>
             {isRetriable && (
               <button
                 type="button"
                 onClick={refresh}
-                className="mt-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm px-6 py-2.5 rounded-xl transition cursor-pointer"
+                className="mt-6 bg-emerald-500 hover:bg-emerald-400 text-[#0A0C0F] font-black text-sm px-6 py-2.5 rounded-xl transition cursor-pointer"
               >
                 Retry Connection
               </button>
@@ -138,131 +390,152 @@ function PublicProjectorScreen() {
     );
   }
 
-  if (!currentPlayer && screenView === 'live') {
-    return (
-      <>
-        <PublicBrandSplash isReady />
-        <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col items-center justify-center p-8 text-center relative select-none transition-colors duration-500 ${modeTheme.page}`}>
-          <div className={`absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] ${modeTheme.gradient} z-0`} />
-          {connectionStatus !== 'connected' && (
-            <span className={`absolute top-5 right-5 z-10 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full border ${modeTheme.panel}`}>
-              {connectionStatus === 'connecting' ? 'Syncing...' : 'Reconnecting...'}
-            </span>
-          )}
-          <div className="relative z-10 flex flex-col items-center">
-            {tournament?.logoUrl && (
-              <img
-                src={tournament.logoUrl}
-                alt="Logo"
-                className="w-32 h-32 mb-6 rounded-full bg-white object-contain border-4 border-yellow-400 shadow-xl"
-              />
-            )}
-            <h1 className="text-4xl lg:text-6xl font-black uppercase mb-3 tracking-wide">
-              {tournament?.name || 'PREMIUM LEAGUE 2026'}
-            </h1>
-            <p className={`text-xl lg:text-2xl font-bold uppercase mt-4 ${displayMode === 'night' ? 'text-slate-300' : modeTheme.mutedText}`}>
-              Waiting for Auctioneer to start...
-            </p>
-          </div>
-          {brandWatermark}
-        </div>
-      </>
-    );
-  }
+  const tournamentName = tournament?.name || 'Cricket Auction';
+  const tournamentVenue = String(tournament?.venue || '').trim();
 
   return (
     <>
       <PublicBrandSplash isReady />
-      <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col relative font-sans select-none transition-colors duration-500 ${modeTheme.page}`}>
-      <div className={`absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] ${modeTheme.gradient} z-0`} />
-
-      {/* HEADER (Zero on-screen admin or display controls) */}
-      <header className={`relative z-10 px-4 lg:px-6 h-12 lg:h-14 flex justify-between items-center shadow-md border-b shrink-0 ${modeTheme.panel}`}>
-        <div className="flex items-center space-x-3 min-w-0">
-          {tournament?.logoUrl ? (
-            <img
-              src={tournament.logoUrl}
-              alt="logo"
-              className="w-8 h-8 lg:w-9 lg:h-9 rounded-full bg-white object-contain border-2 border-yellow-400 shadow-sm shrink-0"
+      <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col relative font-sans select-none transition-colors duration-300 ${modeTheme.page}`}>
+        {/* BROADCAST HEADER (Zero on-screen admin or display controls) */}
+        <header className={`relative z-10 px-4 lg:px-6 h-14 lg:h-16 flex items-center justify-between gap-4 border-b shrink-0 ${modeTheme.surface} ${modeTheme.border}`}>
+          {/* Left: Tournament Crest, Full Name & Venue */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <TeamCrestBadge
+              logoUrl={tournament?.logoUrl}
+              teamName={tournamentName}
+              theme={modeTheme}
+              sizeClass="w-9 h-9 lg:w-10 lg:h-10"
+              roundedClass="rounded-xl"
+              textClass="text-xs"
             />
-          ) : (
-            <div className="w-3.5 h-3.5 rounded-full bg-red-600 animate-pulse shrink-0" />
-          )}
-          <h1 className="text-base lg:text-xl font-extrabold tracking-wider uppercase truncate">
-            {tournament?.name || 'PREMIUM LEAGUE 2026'}
-          </h1>
-        </div>
+            <div className="min-w-0">
+              <h1 className={`text-sm sm:text-base lg:text-xl font-black tracking-wide uppercase truncate ${modeTheme.headingText}`}>
+                {tournamentName}
+              </h1>
+              {tournamentVenue ? (
+                <div className={`flex items-center gap-1 text-[11px] font-semibold truncate ${modeTheme.mutedText}`}>
+                  <MapPin className={`w-3 h-3 shrink-0 ${modeTheme.accentGoldText}`} />
+                  <span className="truncate">{tournamentVenue}</span>
+                </div>
+              ) : null}
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span
-            className={`w-2.5 h-2.5 rounded-full ${
-              connectionStatus === 'connected'
-                ? 'bg-emerald-500'
-                : 'bg-amber-400 animate-pulse'
+          {/* Center: Compact Pool Progress Readout */}
+          <div
+            className={`hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-xl border text-xs font-bold tabular-nums shrink-0 ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+          >
+            <span className={modeTheme.accentEmeraldText}>{soldCount} Sold</span>
+            <span className={modeTheme.subtleText || modeTheme.mutedText}>•</span>
+            <span className={modeTheme.mutedText}>{unsoldCount} Unsold</span>
+            <span className={modeTheme.subtleText || modeTheme.mutedText}>•</span>
+            <span className={modeTheme.headingText}>{leftCount} Left</span>
+          </div>
+
+          {/* Right: Live Connection Indicator & Stage Badge */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {connectionStatus !== 'connected' ? (
+              <BroadcastStatusBadge
+                variant="reconnecting"
+                label={connectionStatus === 'connecting' ? 'Syncing' : 'Reconnecting'}
+                theme={modeTheme}
+              />
+            ) : (
+              <span
+                className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"
+                title="Live stream connected"
+              />
+            )}
+            <BroadcastStatusBadge
+              variant={headerBadge.variant}
+              label={headerBadge.label}
+              pulseDot={headerBadge.pulseDot}
+              theme={modeTheme}
+            />
+          </div>
+        </header>
+
+        {/* MAIN VIEW AREA (Includes bottom safe-zone so CLM watermark never overlaps content) */}
+        <main className="relative z-10 flex-1 min-h-0 overflow-hidden px-3 pt-3 pb-10 lg:px-5 lg:pt-4 lg:pb-11 flex flex-col">
+          <div
+            className={`h-full flex flex-col min-h-0 overflow-hidden transition-opacity duration-200 ${
+              screenView === 'break' ? 'opacity-100' : 'opacity-0 pointer-events-none absolute inset-0 px-3 pt-3 pb-10 lg:px-5 lg:pt-4 lg:pb-11'
             }`}
-            title={connectionStatus === 'connected' ? 'Live connected' : 'Reconnecting'}
-          />
-          <span className={`text-[10px] lg:text-xs font-black uppercase px-2.5 py-0.5 rounded-full border ${modeTheme.panel}`}>
-            {screenView === 'break' ? 'Break Mode' : 'Live Mode'}
-          </span>
-        </div>
-      </header>
+          >
+            <BreakViewRenderer
+              breakView={breakView}
+              displayMode={displayMode}
+              tournament={tournament}
+              players={players}
+              soldPlayers={breakSnapshot.soldPlayers}
+              selectedSquadTeam={selectedSquadTeam}
+              resolveTeam={resolveTeam}
+              teams={teams}
+              squadsByTeam={breakSnapshot.squadsByTeam}
+              summary={breakSnapshot.summary}
+              topBiddings={breakSnapshot.topBiddings}
+              modeTheme={modeTheme}
+              getTeamLogo={getTeamLogo}
+              getTeamFullName={getTeamFullName}
+              getTeamShortName={getTeamShortName}
+            />
+          </div>
 
-      {/* MAIN VIEW AREA */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-hidden p-3 lg:p-4 flex flex-col">
-        <div
-          className={`h-full flex flex-col min-h-0 overflow-hidden transition-opacity duration-150 ${
-            screenView === 'break' ? 'opacity-100' : 'opacity-0 pointer-events-none absolute inset-0 p-3 lg:p-4'
-          }`}
-        >
-          <BreakViewRenderer
-            breakView={breakView}
-            displayMode={displayMode}
-            soldPlayers={breakSnapshot.soldPlayers}
-            selectedSquadTeam={selectedSquadTeam}
-            resolveTeam={resolveTeam}
-            teams={teams}
-            squadsByTeam={breakSnapshot.squadsByTeam}
-            summary={breakSnapshot.summary}
-            topBiddings={breakSnapshot.topBiddings}
-            modeTheme={modeTheme}
-            getTeamLogo={getTeamLogo}
-            getTeamFullName={getTeamFullName}
-            getTeamShortName={getTeamShortName}
-          />
-        </div>
+          <div
+            className={`h-full flex flex-col min-h-0 overflow-hidden transition-opacity duration-200 ${
+              screenView === 'live' ? 'opacity-100' : 'opacity-0 pointer-events-none absolute inset-0 px-3 pt-3 pb-10 lg:px-5 lg:pt-4 lg:pb-11'
+            }`}
+          >
+            {!currentPlayer || stageState.shouldShowStandby ? (
+              <TournamentStandbyShowcase
+                tournament={tournament}
+                teams={teams}
+                players={players}
+                breakSnapshot={breakSnapshot}
+                soldCount={soldCount}
+                unsoldCount={unsoldCount}
+                leftCount={leftCount}
+                modeTheme={modeTheme}
+              />
+            ) : (
+              <LiveAuctionStage
+                currentPlayer={currentPlayer}
+                liveBid={liveBid}
+                liveTeam={liveTeam}
+                isAwaitingTeam={isAwaitingTeam}
+                biddingActive={biddingActive}
+                playerStatus={playerStatus}
+                isOperatorOnline={isOperatorOnline}
+                layout={layout}
+                photoSize={photoSize}
+                displayMode={displayMode}
+                modeTheme={modeTheme}
+                activeBidderLogo={activeBidderLogo}
+                activeBidderShortName={activeBidderShortName}
+                activeBidderFullName={activeBidderFullName}
+                activeBidderTeam={activeBidderTeam}
+                teams={teams}
+                tournament={tournament}
+                breakSnapshot={breakSnapshot}
+              />
+            )}
+          </div>
+        </main>
 
-        <div
-          className={`h-full flex flex-col min-h-0 overflow-hidden transition-opacity duration-150 ${
-            screenView === 'live' ? 'opacity-100' : 'opacity-0 pointer-events-none absolute inset-0 p-3 lg:p-4'
-          }`}
-        >
-          <LiveAuctionStage
-            currentPlayer={currentPlayer}
-            liveBid={liveBid}
-            liveTeam={liveTeam}
-            isAwaitingTeam={isAwaitingTeam}
-            layout={layout}
-            photoSize={photoSize}
-            displayMode={displayMode}
-            modeTheme={modeTheme}
-            activeBidderLogo={activeBidderLogo}
-            activeBidderShortName={activeBidderShortName}
-            activeBidderFullName={activeBidderFullName}
-          />
-        </div>
-      </main>
-
-      <SoldUnsoldOverlay
-        screenView={screenView}
-        playerStatus={playerStatus}
-        liveTeam={liveTeam}
-        liveBid={liveBid}
-        activeBidderLogo={activeBidderLogo}
-        activeBidderFullName={activeBidderFullName}
-      />
-      {brandWatermark}
-    </div>
+        <SoldUnsoldOverlay
+          screenView={screenView}
+          playerStatus={stageState.suppressResultOverlay ? 'bidding' : playerStatus}
+          displayMode={displayMode}
+          player={currentPlayer}
+          liveTeam={stageState.shouldShowLeadingTeam ? liveTeam : ''}
+          liveBid={liveBid}
+          activeBidderLogo={activeBidderLogo}
+          activeBidderFullName={activeBidderFullName}
+          activeBidderTeam={stageState.shouldShowLeadingTeam ? activeBidderTeam : null}
+        />
+        {brandWatermark}
+      </div>
     </>
   );
 }
