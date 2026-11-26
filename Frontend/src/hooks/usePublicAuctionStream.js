@@ -9,6 +9,8 @@ import {
   shouldApplyConfigVersion,
   deriveAuctionSnapshotState,
   deriveAudienceUpdateState,
+  applySoldPlayerUpdate,
+  applyUnsoldPlayerUpdate,
   normalizeBreakSnapshot,
   mapPublicStreamError
 } from '../utils/publicAuctionStreamState';
@@ -28,6 +30,8 @@ const createEmptyDataState = () => ({
   playerStatus: 'bidding',
   isAwaitingTeam: false,
   biddingActive: false,
+  isOperatorOnline: false,
+  hasLiveActivityInSession: false,
   screenConfig: { ...DEFAULT_SCREEN_CONFIG },
   breakSnapshot: { ...EMPTY_BREAK_SNAPSHOT },
   lastUpdatedAt: null
@@ -174,7 +178,7 @@ export function usePublicAuctionStream(tournamentId) {
 
     socket.on('disconnect', () => {
       if (!isMountedRef.current) return;
-      setConnectionStatus('reconnecting');
+      setConnectionStatus((prev) => (prev === 'blocked' ? 'blocked' : 'reconnecting'));
     });
 
     socket.on('connect_error', (err) => {
@@ -234,10 +238,15 @@ export function usePublicAuctionStream(tournamentId) {
         lastAuctionVersionRef.current = incomingVersion;
       }
 
+      const nextStatus = data.status || data.playerStatus || 'bidding';
       setStreamState((prev) => ({
         ...prev,
         ...deriveAudienceUpdateState(data, prev.currentPlayer),
+        players: nextStatus === 'sold'
+          ? applySoldPlayerUpdate(prev.players, data)
+          : (nextStatus === 'unsold' ? applyUnsoldPlayerUpdate(prev.players, data) : prev.players),
         biddingActive: data.biddingActive !== undefined ? Boolean(data.biddingActive) : prev.biddingActive,
+        hasLiveActivityInSession: nextStatus !== 'idle' ? true : prev.hasLiveActivityInSession,
         lastUpdatedAt: Date.now()
       }));
     });
@@ -259,12 +268,20 @@ export function usePublicAuctionStream(tournamentId) {
     socket.on('biddingStateUpdate', (data) => {
       if (!data || !isMountedRef.current) return;
       if (data.tournamentId && String(data.tournamentId) !== normalizedId) return;
-      if (typeof data.biddingActive === 'boolean') {
-        setStreamState((prev) => ({
+      setStreamState((prev) => {
+        const nextBiddingActive = typeof data.biddingActive === 'boolean' ? data.biddingActive : prev.biddingActive;
+        const nextOperatorOnline = typeof data.isOperatorOnline === 'boolean' ? data.isOperatorOnline : prev.isOperatorOnline;
+        const nextHasActivity =
+          data.isOperatorOnline === false && !nextBiddingActive
+            ? false
+            : prev.hasLiveActivityInSession;
+        return {
           ...prev,
-          biddingActive: data.biddingActive
-        }));
-      }
+          biddingActive: nextBiddingActive,
+          isOperatorOnline: nextOperatorOnline,
+          hasLiveActivityInSession: nextHasActivity
+        };
+      });
     });
 
     socket.on('publicCatalogRefresh', () => {
@@ -322,6 +339,8 @@ export function usePublicAuctionStream(tournamentId) {
       playerStatus: 'bidding',
       isAwaitingTeam: false,
       biddingActive: false,
+      isOperatorOnline: false,
+      hasLiveActivityInSession: false,
       screenConfig: { ...DEFAULT_SCREEN_CONFIG },
       breakSnapshot: { ...EMPTY_BREAK_SNAPSHOT },
       lastUpdatedAt: null,
@@ -346,6 +365,8 @@ export function usePublicAuctionStream(tournamentId) {
     playerStatus: awaitingInitialTournament ? 'bidding' : streamState.playerStatus,
     isAwaitingTeam: awaitingInitialTournament ? false : streamState.isAwaitingTeam,
     biddingActive: awaitingInitialTournament ? false : streamState.biddingActive,
+    isOperatorOnline: awaitingInitialTournament ? false : streamState.isOperatorOnline,
+    hasLiveActivityInSession: awaitingInitialTournament ? false : streamState.hasLiveActivityInSession,
     screenConfig: awaitingInitialTournament ? { ...DEFAULT_SCREEN_CONFIG } : streamState.screenConfig,
     breakSnapshot: awaitingInitialTournament ? { ...EMPTY_BREAK_SNAPSHOT } : streamState.breakSnapshot,
     lastUpdatedAt: awaitingInitialTournament ? null : streamState.lastUpdatedAt,

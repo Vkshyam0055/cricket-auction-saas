@@ -100,6 +100,8 @@ const sellPlayer = async ({ organizerId, tournamentScope, playerId, teamId, team
             player.soldTo = teamWithMaxBid._id;
             player.soldPrice = authoritativePrice;
             player.auctionStatus = 'Sold';
+            player.soldAt = new Date();
+            player.unsoldAt = null;
             await player.save({ session });
 
             const finalizedState = await AuctionState.findOneAndUpdate(
@@ -158,6 +160,8 @@ const unsoldPlayer = async ({ organizerId, tournamentScope, playerId }) => {
             player.auctionStatus = 'Unsold';
             player.soldTo = null;
             player.soldPrice = 0;
+            player.soldAt = null;
+            player.unsoldAt = new Date();
             await player.save({ session });
             responsePayload = {
                 message: "खिलाड़ी अनसोल्ड हो गया!",
@@ -214,6 +218,8 @@ const undoPlayerAction = async ({ organizerId, tournamentScope, playerId }) => {
             player.auctionStatus = 'ReadyForAuction';
             player.soldTo = null;
             player.soldPrice = 0;
+            player.soldAt = null;
+            player.unsoldAt = null;
             await player.save({ session });
 
             const updatedState = await AuctionState.findOneAndUpdate(
@@ -246,7 +252,9 @@ const restoreUnsoldPlayers = async ({ organizerId, tournamentScope }) => {
             $set: {
                 auctionStatus: 'ReadyForAuction',
                 soldTo: null,
-                soldPrice: 0
+                soldPrice: 0,
+                soldAt: null,
+                unsoldAt: null
             }
         }
     );
@@ -292,7 +300,9 @@ const bringAllPlayersBack = async ({ organizerId, tournamentScope }) => {
             $set: {
                 auctionStatus: 'ReadyForAuction',
                 soldTo: null,
-                soldPrice: 0
+                soldPrice: 0,
+                soldAt: null,
+                unsoldAt: null
             }
         }
     );
@@ -307,7 +317,9 @@ const resetAuction = async ({ organizerId, tournamentScope }) => {
             $set: {
                 auctionStatus: 'ReadyForAuction',
                 soldTo: null,
-                soldPrice: 0
+                soldPrice: 0,
+                soldAt: null,
+                unsoldAt: null
             }
         }
     );

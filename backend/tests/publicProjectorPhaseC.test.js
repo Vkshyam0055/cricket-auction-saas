@@ -153,6 +153,8 @@ describe('Phase C: Frontend Public Auth Safety, Shared Stream, Projector & Contr
       assert.match(streamHookSrc, /`\$\{getSocketBaseUrl\(\)\}\/public`/);
       assert.match(streamHookSrc, /publicCatalogRefresh/);
       assert.match(streamHookSrc, /publicAccessUpdated/);
+      assert.match(streamHookSrc, /isOperatorOnline/);
+      assert.match(streamHookSrc, /hasLiveActivityInSession/);
     });
   });
 
@@ -179,10 +181,14 @@ describe('Phase C: Frontend Public Auth Safety, Shared Stream, Projector & Contr
       }
       assert.equal(/\bExit\b/.test(projectorSrc), false, 'PublicProjectorScreen must not render an Exit button');
 
-      // Preserves BreakViewRenderer, LiveAuctionStage, SoldUnsoldOverlay & public error states
+      // Preserves BreakViewRenderer, LiveAuctionStage, SoldUnsoldOverlay, PublicBrandSplash, watermark & public error states
       assert.match(projectorSrc, /<BreakViewRenderer/);
       assert.match(projectorSrc, /<LiveAuctionStage/);
       assert.match(projectorSrc, /<SoldUnsoldOverlay/);
+      assert.match(projectorSrc, /<PublicBrandSplash/);
+      assert.match(projectorSrc, /pointer-events-none select-none/);
+      assert.match(projectorSrc, /\/branding\/clm-app-icon-180\.png/);
+      assert.match(projectorSrc, /CricLeagueManager/);
       assert.match(projectorSrc, /PUBLIC_LIVE_DISABLED/);
       assert.match(projectorSrc, /TOURNAMENT_NOT_FOUND/);
 

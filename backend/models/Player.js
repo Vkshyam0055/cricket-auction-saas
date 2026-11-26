@@ -21,6 +21,8 @@ const playerSchema = new mongoose.Schema({
     soldTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Team', default: null },
     soldPrice: { type: Number, default: 0 },
     auctionStatus: { type: String, default: 'Pending' },
+    soldAt: { type: Date, default: null },
+    unsoldAt: { type: Date, default: null },
 
     // 🌟 NEW: Dynamic Data Storage (यह ऑब्जेक्ट के रूप में सेव होगा) 🌟
     customData: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} }

@@ -126,6 +126,12 @@ const markSanitizedPlayer = (dto) => {
   return dto;
 };
 
+const safeIsoTimestamp = (value) => {
+  if (!value) return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
 const sanitizePublicPlayer = (playerDoc, teamLookupMap = null) => {
   if (!playerDoc || typeof playerDoc !== 'object') return null;
   const isAlreadySanitized = Boolean(playerDoc[SANITIZED_PUBLIC_PLAYER]);
@@ -137,6 +143,13 @@ const sanitizePublicPlayer = (playerDoc, teamLookupMap = null) => {
   const parsedAge = (rawAge !== undefined && rawAge !== null && rawAge !== '' && Number.isFinite(Number(rawAge)))
     ? Number(rawAge)
     : null;
+  const auctionStatus = safeString(playerDoc.auctionStatus, 'ReadyForAuction');
+  const rawSoldAt = playerDoc.soldAt
+    ? playerDoc.soldAt
+    : (!isAlreadySanitized && auctionStatus === 'Sold' && playerDoc.updatedAt ? playerDoc.updatedAt : null);
+  const rawUnsoldAt = playerDoc.unsoldAt
+    ? playerDoc.unsoldAt
+    : (!isAlreadySanitized && auctionStatus === 'Unsold' && playerDoc.updatedAt ? playerDoc.updatedAt : null);
 
   return markSanitizedPlayer({
     _id: playerDoc._id,
@@ -147,15 +160,26 @@ const sanitizePublicPlayer = (playerDoc, teamLookupMap = null) => {
     role: safeString(playerDoc.role, ''),
     category: safeString(playerDoc.category, ''),
     basePrice: safeNumber(playerDoc.basePrice, 0),
-    auctionStatus: safeString(playerDoc.auctionStatus, 'ReadyForAuction'),
+    auctionStatus,
     isIcon: Boolean(playerDoc.isIcon),
     soldPrice: safeNumber(playerDoc.soldPrice, 0),
-    soldTo: resolveTeamRefFromLookup(playerDoc.soldTo, teamLookupMap)
+    soldTo: resolveTeamRefFromLookup(playerDoc.soldTo, teamLookupMap),
+    soldAt: safeIsoTimestamp(rawSoldAt),
+    unsoldAt: safeIsoTimestamp(rawUnsoldAt)
   });
 };
 
-const sanitizePublicAuctionState = (stateDoc, sanitizedPlayer = null, sanitizedTeam = null, biddingActiveFallback = false) => {
+const sanitizePublicAuctionState = (
+  stateDoc,
+  sanitizedPlayer = null,
+  sanitizedTeam = null,
+  biddingActiveFallback = false,
+  isOperatorOnlineFallback = false
+) => {
   const biddingActive = Boolean(stateDoc?.biddingActive !== undefined ? stateDoc.biddingActive : biddingActiveFallback);
+  const isOperatorOnline = Boolean(
+    stateDoc?.isOperatorOnline !== undefined ? stateDoc.isOperatorOnline : isOperatorOnlineFallback
+  );
   if (!stateDoc || typeof stateDoc !== 'object' || stateDoc.status === 'idle' || !sanitizedPlayer) {
     return {
       status: 'idle',
@@ -164,7 +188,8 @@ const sanitizePublicAuctionState = (stateDoc, sanitizedPlayer = null, sanitizedT
       version: safeNumber(stateDoc?.version, 0),
       activePlayer: null,
       highestBidder: null,
-      biddingActive
+      biddingActive,
+      isOperatorOnline
     };
   }
 
@@ -183,7 +208,8 @@ const sanitizePublicAuctionState = (stateDoc, sanitizedPlayer = null, sanitizedT
     version: safeNumber(stateDoc.version, 0),
     activePlayer: sanitizedPlayer,
     highestBidder: showTeam ? sanitizePublicTeamRef(sanitizedTeam) : null,
-    biddingActive
+    biddingActive,
+    isOperatorOnline
   };
 };
 
@@ -231,6 +257,24 @@ const sanitizePublicAudiencePayload = (rawPayload = {}, teamLookupMap = null) =>
     })
     : null;
 
+  const effectiveSoldAt = status === 'sold'
+    ? (sanitizedPlayer?.soldAt || safeIsoTimestamp(payload.soldAt) || new Date().toISOString())
+    : null;
+  const effectiveUnsoldAt = status === 'unsold'
+    ? (sanitizedPlayer?.unsoldAt || safeIsoTimestamp(payload.unsoldAt) || new Date().toISOString())
+    : null;
+  const needsTimestampPatch = Boolean(
+    sanitizedPlayer &&
+    ((status === 'sold' && !sanitizedPlayer.soldAt) || (status === 'unsold' && !sanitizedPlayer.unsoldAt))
+  );
+  const finalSanitizedPlayer = needsTimestampPatch
+    ? markSanitizedPlayer({
+        ...sanitizedPlayer,
+        ...(effectiveSoldAt ? { soldAt: effectiveSoldAt } : {}),
+        ...(effectiveUnsoldAt ? { unsoldAt: effectiveUnsoldAt } : {})
+      })
+    : sanitizedPlayer;
+
   return {
     ...(payload.tournamentId ? { tournamentId: String(payload.tournamentId) } : {}),
     bidAmount,
@@ -242,10 +286,12 @@ const sanitizePublicAudiencePayload = (rawPayload = {}, teamLookupMap = null) =>
     shortName: showTeam ? safeString(shortNameVal, '') : '',
     logoUrl: showTeam ? safeString(logoUrlVal, '') : '',
     ...(payload.teamData !== undefined ? { teamData: sanitizedTeamData } : {}),
-    player: status === 'idle' ? null : sanitizedPlayer,
-    currentPlayer: status === 'idle' ? null : sanitizedPlayer,
+    player: status === 'idle' ? null : finalSanitizedPlayer,
+    currentPlayer: status === 'idle' ? null : finalSanitizedPlayer,
     status,
     playerStatus: status,
+    ...(status === 'sold' && effectiveSoldAt ? { soldAt: effectiveSoldAt } : {}),
+    ...(status === 'unsold' && effectiveUnsoldAt ? { unsoldAt: effectiveUnsoldAt } : {}),
     ...(payload.version !== undefined && payload.version !== null ? { version: safeNumber(payload.version, 0) } : {}),
     isAwaitingTeam,
     biddingActive: Boolean(payload.biddingActive)

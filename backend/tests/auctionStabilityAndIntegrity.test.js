@@ -331,6 +331,152 @@ describe('Phase 7B: Auction Data Integrity & Stability Suite', () => {
       assert.equal(result2.code, 'AUCTION_STATE_CONFLICT');
       assert.equal(player.soldTo, 'team_1');
     });
+
+    test('C3. Player schema defines soldAt/unsoldAt and real sellPlayer/unsoldPlayer/undoPlayerAction/restoreUnsoldPlayers manage them cleanly', async () => {
+      const Player = require('../models/Player');
+      const Team = require('../models/Team');
+      const Tournament = require('../models/Tournament');
+      const AuctionState = require('../models/AuctionState');
+      const { sellPlayer, unsoldPlayer, undoPlayerAction, restoreUnsoldPlayers } = require('../services/playerAuctionService');
+
+      const soldAtPath = Player.schema.path('soldAt');
+      const unsoldAtPath = Player.schema.path('unsoldAt');
+      assert.ok(soldAtPath, 'Player schema must define soldAt field');
+      assert.equal(soldAtPath.options.default, null);
+      assert.ok(unsoldAtPath, 'Player schema must define unsoldAt field');
+      assert.equal(unsoldAtPath.options.default, null);
+
+      const organizerId = new mongoose.Types.ObjectId('660000000000000000002101');
+      const tournamentId = new mongoose.Types.ObjectId('660000000000000000002201');
+      const teamId = new mongoose.Types.ObjectId('660000000000000000002301');
+      const playerId = new mongoose.Types.ObjectId('660000000000000000002401');
+
+      const mockQuery = (result) => {
+        const q = {
+          select: () => q,
+          session: () => q,
+          lean: async () => result,
+          then: (onFulfilled, onRejected) => Promise.resolve(result).then(onFulfilled, onRejected),
+          catch: (onRejected) => Promise.resolve(result).catch(onRejected)
+        };
+        return q;
+      };
+
+      const playerDoc = {
+        _id: playerId,
+        name: 'Chrono Striker',
+        basePrice: 1000,
+        organizer: organizerId,
+        tournament: tournamentId,
+        approvalStatus: 'Approved',
+        auctionStatus: 'ReadyForAuction',
+        isIcon: false,
+        soldTo: null,
+        soldPrice: 0,
+        soldAt: null,
+        unsoldAt: null,
+        save: async () => playerDoc
+      };
+      const teamDoc = { _id: teamId, teamName: 'Alpha Lions', totalPurse: 100000, remainingPurse: 100000 };
+      const stateDoc = {
+        organizer: organizerId,
+        tournament: tournamentId,
+        activePlayer: playerId,
+        status: 'bidding',
+        currentBid: 5000,
+        highestBidder: teamId,
+        isAwaitingTeam: false,
+        version: 4
+      };
+
+      let capturedUpdateManySet = null;
+      const originals = {
+        startSession: mongoose.startSession,
+        PlayerFindOne: Player.findOne,
+        PlayerFind: Player.find,
+        PlayerAggregate: Player.aggregate,
+        PlayerUpdateMany: Player.updateMany,
+        TeamFindOne: Team.findOne,
+        TeamFindOneAndUpdate: Team.findOneAndUpdate,
+        TournamentFindOne: Tournament.findOne,
+        AuctionStateFindOne: AuctionState.findOne,
+        AuctionStateFindOneAndUpdate: AuctionState.findOneAndUpdate
+      };
+
+      try {
+        mongoose.startSession = async () => ({
+          withTransaction: async (fn) => fn(),
+          endSession: () => {}
+        });
+        Player.findOne = () => mockQuery(playerDoc);
+        Player.find = () => mockQuery([]);
+        Player.aggregate = () => mockQuery([]);
+        Player.updateMany = async (_filter, update) => {
+          capturedUpdateManySet = update?.$set || null;
+          return { modifiedCount: 1 };
+        };
+        Tournament.findOne = () => mockQuery({ _id: tournamentId, minPlayersPerTeam: 1 });
+        Team.findOne = () => mockQuery({ ...teamDoc });
+        Team.findOneAndUpdate = async () => ({ ...teamDoc, remainingPurse: 95000 });
+        AuctionState.findOne = () => mockQuery({ ...stateDoc });
+        AuctionState.findOneAndUpdate = async (_f, update) => ({ ...stateDoc, ...(update?.$set || {}), version: 5 });
+
+        const sellResult = await sellPlayer({
+          organizerId,
+          tournamentScope: { tournamentId },
+          playerId,
+          teamId,
+          teamName: 'Alpha Lions',
+          soldPrice: 5000
+        });
+        assert.equal(sellResult.player.auctionStatus, 'Sold');
+        assert.equal(playerDoc.soldAt instanceof Date, true, 'sellPlayer must stamp soldAt as Date');
+        assert.equal(Number.isNaN(playerDoc.soldAt.getTime()), false);
+        assert.equal(playerDoc.unsoldAt, null);
+
+        const undoResult = await undoPlayerAction({
+          organizerId,
+          tournamentScope: { tournamentId },
+          playerId
+        });
+        assert.equal(undoResult.player.auctionStatus, 'ReadyForAuction');
+        assert.equal(playerDoc.soldTo, null);
+        assert.equal(playerDoc.soldPrice, 0);
+        assert.equal(playerDoc.soldAt, null, 'undoPlayerAction must clear soldAt back to null');
+        assert.equal(playerDoc.unsoldAt, null, 'undoPlayerAction must clear unsoldAt back to null');
+
+        const unsoldResult = await unsoldPlayer({
+          organizerId,
+          tournamentScope: { tournamentId },
+          playerId
+        });
+        assert.equal(unsoldResult.player.auctionStatus, 'Unsold');
+        assert.equal(playerDoc.soldAt, null);
+        assert.equal(playerDoc.unsoldAt instanceof Date, true, 'unsoldPlayer must stamp unsoldAt as Date');
+
+        await undoPlayerAction({
+          organizerId,
+          tournamentScope: { tournamentId },
+          playerId
+        });
+        assert.equal(playerDoc.unsoldAt, null, 'undoPlayerAction must clear unsoldAt after UNSOLD');
+
+        await restoreUnsoldPlayers({ organizerId, tournamentScope: { tournamentId } });
+        assert.equal(capturedUpdateManySet?.soldAt, null);
+        assert.equal(capturedUpdateManySet?.unsoldAt, null);
+      } finally {
+        mongoose.startSession = originals.startSession;
+        Player.findOne = originals.PlayerFindOne;
+        Player.find = originals.PlayerFind;
+        Player.aggregate = originals.PlayerAggregate;
+        Player.updateMany = originals.PlayerUpdateMany;
+        Team.findOne = originals.TeamFindOne;
+        Team.findOneAndUpdate = originals.TeamFindOneAndUpdate;
+        Tournament.findOne = originals.TournamentFindOne;
+        AuctionState.findOne = originals.AuctionStateFindOne;
+        AuctionState.findOneAndUpdate = originals.AuctionStateFindOneAndUpdate;
+      }
+    });
   });
 
   // =========================================================================

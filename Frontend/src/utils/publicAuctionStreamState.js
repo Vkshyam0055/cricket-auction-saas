@@ -65,7 +65,8 @@ export const deriveAuctionSnapshotState = (data) => {
       liveTeamData: null,
       isAwaitingTeam: false,
       playerStatus: 'bidding',
-      biddingActive: Boolean(data?.biddingActive)
+      biddingActive: Boolean(data?.biddingActive),
+      isOperatorOnline: Boolean(data?.isOperatorOnline)
     };
   }
 
@@ -91,7 +92,8 @@ export const deriveAuctionSnapshotState = (data) => {
       : null,
     isAwaitingTeam: isAwaiting,
     playerStatus: nextStatus,
-    biddingActive: Boolean(data.biddingActive)
+    biddingActive: Boolean(data.biddingActive),
+    isOperatorOnline: Boolean(data?.isOperatorOnline)
   };
 };
 
@@ -140,6 +142,121 @@ export const deriveAudienceUpdateState = (data, prevPlayer = null) => {
     isAwaitingTeam: isAwaiting,
     playerStatus: nextStatus
   };
+};
+
+export const applySoldPlayerUpdate = (players = [], data = {}) => {
+  const nextStatus = String(data?.status || data?.playerStatus || '').toLowerCase();
+  if (nextStatus !== 'sold') return players;
+
+  const soldPlayerObj = data?.player !== undefined ? data.player : data?.currentPlayer;
+  const soldPlayerId = soldPlayerObj?._id ? String(soldPlayerObj._id) : '';
+  if (!soldPlayerId) return players;
+
+  const soldAtValue = data?.soldAt || soldPlayerObj?.soldAt || new Date().toISOString();
+  const soldPriceValue = Number(
+    data?.bidAmount !== undefined
+      ? data.bidAmount
+      : (data?.currentBid !== undefined ? data.currentBid : soldPlayerObj?.soldPrice || 0)
+  );
+  const soldToId = data?.teamId || data?.biddingTeamId || soldPlayerObj?.soldTo?._id || '';
+  const soldToName = data?.teamName || data?.biddingTeamName || soldPlayerObj?.soldTo?.teamName || '';
+  const resolvedSoldTo = (soldToId || soldToName)
+    ? {
+        _id: soldToId,
+        teamName: soldToName,
+        shortName: data?.shortName || soldPlayerObj?.soldTo?.shortName || '',
+        logoUrl: data?.logoUrl || soldPlayerObj?.soldTo?.logoUrl || ''
+      }
+    : (soldPlayerObj?.soldTo || null);
+
+  const existingList = Array.isArray(players) ? players : [];
+  let found = false;
+  const updatedList = existingList.map((player) => {
+    if (!player || String(player._id) !== soldPlayerId) return player;
+    found = true;
+    return {
+      ...player,
+      auctionStatus: 'Sold',
+      isIcon: Boolean(soldPlayerObj?.isIcon ?? player.isIcon),
+      soldPrice: soldPriceValue,
+      soldTo: resolvedSoldTo,
+      soldAt: soldAtValue
+    };
+  });
+
+  if (found || !soldPlayerObj) {
+    return updatedList;
+  }
+
+  return [
+    {
+      _id: soldPlayerObj._id,
+      name: soldPlayerObj.name || '',
+      age: soldPlayerObj.age ?? null,
+      photoUrl: soldPlayerObj.photoUrl || '',
+      city: soldPlayerObj.city || '',
+      role: soldPlayerObj.role || '',
+      category: soldPlayerObj.category || '',
+      basePrice: Number(soldPlayerObj.basePrice || 0),
+      auctionStatus: 'Sold',
+      isIcon: Boolean(soldPlayerObj.isIcon),
+      soldPrice: soldPriceValue,
+      soldTo: resolvedSoldTo,
+      soldAt: soldAtValue
+    },
+    ...updatedList
+  ];
+};
+
+export const applyUnsoldPlayerUpdate = (players = [], data = {}) => {
+  const nextStatus = String(data?.status || data?.playerStatus || '').toLowerCase();
+  if (nextStatus !== 'unsold') return players;
+
+  const unsoldPlayerObj = data?.player !== undefined ? data.player : data?.currentPlayer;
+  const unsoldPlayerId = unsoldPlayerObj?._id ? String(unsoldPlayerObj._id) : '';
+  if (!unsoldPlayerId) return players;
+
+  const unsoldAtValue = data?.unsoldAt || unsoldPlayerObj?.unsoldAt || new Date().toISOString();
+  const existingList = Array.isArray(players) ? players : [];
+  let found = false;
+
+  const updatedList = existingList.map((player) => {
+    if (!player || String(player._id) !== unsoldPlayerId) return player;
+    found = true;
+    return {
+      ...player,
+      auctionStatus: 'Unsold',
+      isIcon: Boolean(unsoldPlayerObj?.isIcon ?? player.isIcon),
+      soldPrice: 0,
+      soldTo: null,
+      soldAt: null,
+      unsoldAt: unsoldAtValue
+    };
+  });
+
+  if (found || !unsoldPlayerObj) {
+    return updatedList;
+  }
+
+  return [
+    {
+      _id: unsoldPlayerObj._id,
+      name: unsoldPlayerObj.name || '',
+      age: unsoldPlayerObj.age ?? null,
+      photoUrl: unsoldPlayerObj.photoUrl || '',
+      city: unsoldPlayerObj.city || '',
+      role: unsoldPlayerObj.role || '',
+      category: unsoldPlayerObj.category || '',
+      basePrice: Number(unsoldPlayerObj.basePrice || 0),
+      auctionStatus: 'Unsold',
+      isIcon: Boolean(unsoldPlayerObj.isIcon),
+      soldPrice: 0,
+      soldTo: null,
+      soldAt: null,
+      unsoldAt: unsoldAtValue
+    },
+    ...updatedList
+  ];
 };
 
 export const normalizeBreakSnapshot = (snapshot) => ({

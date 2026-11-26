@@ -141,7 +141,8 @@ function initAuctionSockets(io) {
         }
 
         socket.emit('biddingStateUpdate', {
-            biddingActive: isBiddingActive(socket.organizerId)
+            biddingActive: isBiddingActive(socket.organizerId),
+            isOperatorOnline: hasActiveOperators(socket.organizerId)
         });
 
         const room = `organizer:${socket.organizerId}`;
@@ -151,6 +152,14 @@ function initAuctionSockets(io) {
         let tournamentRoom = socket.tournamentId ? `tournament:${socket.tournamentId}` : null;
         if (tournamentRoom) {
             socket.join(tournamentRoom);
+        }
+
+        if (isOperator && socket.tournamentId) {
+            invalidatePublicTournamentCache(socket.tournamentId);
+            emitPublicBiddingState(io, socket.tournamentId, {
+                biddingActive: isBiddingActive(socket.organizerId),
+                isOperatorOnline: true
+            });
         }
 
         const broadcastToTournament = (event, data, includeSender = true) => {
@@ -412,7 +421,10 @@ function initAuctionSockets(io) {
                     organizerId: socket.organizerId,
                     tournamentId: socket.tournamentId
                 });
-                emitPublicBiddingState(io, socket.tournamentId, { biddingActive: false });
+                emitPublicBiddingState(io, socket.tournamentId, {
+                    biddingActive: false,
+                    isOperatorOnline: hasActiveOperators(socket.organizerId)
+                });
                 emitPublicBreakSnapshot(io, socket.tournamentId);
             }
 
@@ -458,7 +470,10 @@ function initAuctionSockets(io) {
                 organizerId: socket.organizerId,
                 tournamentId: socket.tournamentId
             });
-            emitPublicBiddingState(io, socket.tournamentId, { biddingActive: active });
+            emitPublicBiddingState(io, socket.tournamentId, {
+                biddingActive: active,
+                isOperatorOnline: hasActiveOperators(socket.organizerId)
+            });
 
             if (typeof callback === 'function') {
                 callback({ success: true, biddingActive: active });
@@ -471,12 +486,16 @@ function initAuctionSockets(io) {
                 const remaining = removeOperatorSocket(socket.organizerId, socket.id);
                 if (remaining === 0) {
                     setBiddingActive(socket.organizerId, false);
+                    invalidatePublicTournamentCache(socket.tournamentId);
                     broadcastToTournament('biddingStateUpdate', {
                         biddingActive: false,
                         organizerId: socket.organizerId,
                         tournamentId: socket.tournamentId
                     });
-                    emitPublicBiddingState(io, socket.tournamentId, { biddingActive: false });
+                    emitPublicBiddingState(io, socket.tournamentId, {
+                        biddingActive: false,
+                        isOperatorOnline: false
+                    });
                 }
             }
             console.log(`❌ organizer ${socket.organizerId} disconnected from live socket`);

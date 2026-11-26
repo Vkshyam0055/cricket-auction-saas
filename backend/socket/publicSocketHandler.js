@@ -163,15 +163,20 @@ const emitPublicScreenConfig = (io, tournamentId, config = {}) => {
   }
 };
 
-const emitPublicBiddingState = (io, tournamentId, { biddingActive } = {}) => {
+const emitPublicBiddingState = (io, tournamentId, { biddingActive, isOperatorOnline } = {}) => {
   try {
     const publicIo = getPublicNamespace(io);
     if (!publicIo || !tournamentId) return;
 
-    publicIo.to(getPublicTournamentRoom(tournamentId)).emit('biddingStateUpdate', {
+    const payload = {
       biddingActive: Boolean(biddingActive),
       tournamentId: String(tournamentId)
-    });
+    };
+    if (typeof isOperatorOnline === 'boolean') {
+      payload.isOperatorOnline = isOperatorOnline;
+    }
+
+    publicIo.to(getPublicTournamentRoom(tournamentId)).emit('biddingStateUpdate', payload);
   } catch (error) {
     console.warn('[publicSocket] emitPublicBiddingState failed:', error?.message || error);
   }

@@ -5,7 +5,7 @@ const Player = require('../models/Player');
 const AuctionState = require('../models/AuctionState');
 const { getAuctionStateForOrganizer, decorateTeamsWithMaxBid } = require('../utils/maxBid');
 const { buildTournamentScopeFilter, mergeWithTournamentScope } = require('../utils/tournamentScope');
-const { isBiddingActive } = require('../utils/biddingState');
+const { isBiddingActive, hasActiveOperators } = require('../utils/biddingState');
 const {
   sanitizePublicTournament,
   sanitizePublicTeam,
@@ -151,7 +151,7 @@ const buildPublicSnapshotFromDb = async (tournamentId) => {
       .select('_id teamName shortName logoUrl logo totalPurse remainingPurse')
       .lean(),
     Player.find(mergeWithTournamentScope({ organizer: organizerId, approvalStatus: 'Approved' }, tournamentScope))
-      .select('_id name age photoUrl city role category basePrice approvalStatus auctionStatus isIcon soldPrice soldTo')
+      .select('_id name age photoUrl city role category basePrice approvalStatus auctionStatus isIcon soldPrice soldTo soldAt unsoldAt updatedAt')
       .lean(),
     AuctionState.findOne({ organizer: organizerId, tournament: tournamentDoc._id })
       .select('status activePlayer currentBid highestBidder isAwaitingTeam version')
@@ -201,11 +201,13 @@ const buildPublicSnapshotFromDb = async (tournamentId) => {
     : null;
 
   const biddingActive = isBiddingActive(organizerId);
+  const isOperatorOnline = hasActiveOperators(organizerId);
   const sanitizedAuctionState = sanitizePublicAuctionState(
     rawAuctionState,
     activeSanitizedPlayer,
     highestBidderTeam,
-    biddingActive
+    biddingActive,
+    isOperatorOnline
   );
   const sanitizedTournament = sanitizePublicTournament(tournamentDoc);
   const breakSnapshot = computePublicBreakSnapshot({

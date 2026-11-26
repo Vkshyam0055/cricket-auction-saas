@@ -199,6 +199,7 @@ describe('Phase A: Public Tournament Privacy, Service, Cache & API Suite', () =>
         soldTo: team1Id,
         soldPrice: 20000,
         auctionStatus: 'Sold',
+        soldAt: new Date('2026-11-25T10:00:00.000Z'),
         customData: { UTR: 'UTR-SECRET-999', ID: 'aadhaar-secret.jpg' }
       },
       {
@@ -262,6 +263,7 @@ describe('Phase A: Public Tournament Privacy, Service, Cache & API Suite', () =>
         soldTo: null,
         soldPrice: 0,
         auctionStatus: 'Unsold',
+        unsoldAt: new Date('2026-11-25T09:15:00.000Z'),
         customData: {}
       },
       {
@@ -494,15 +496,64 @@ describe('Phase A: Public Tournament Privacy, Service, Cache & API Suite', () =>
     ]);
     assertNoForbiddenKeys(sTeam, 'team');
 
-    // Approved player keeps age and strips private fields
+    // Approved player keeps age, soldAt, unsoldAt and strips private fields
     const sApproved = sanitizePublicPlayer(mockState.players[0], teamLookup);
     assert.equal(sApproved.age, 26);
     assert.equal(sApproved.soldTo.teamName, 'Royal Strikers');
+    assert.equal(sApproved.soldAt, '2026-11-25T10:00:00.000Z');
+    assert.equal(sApproved.unsoldAt, null);
     assert.deepEqual(Object.keys(sApproved).sort(), [
       '_id', 'age', 'auctionStatus', 'basePrice', 'category',
-      'city', 'isIcon', 'name', 'photoUrl', 'role', 'soldPrice', 'soldTo'
+      'city', 'isIcon', 'name', 'photoUrl', 'role', 'soldAt', 'soldPrice', 'soldTo', 'unsoldAt'
     ]);
     assertNoForbiddenKeys(sApproved, 'approvedPlayer');
+
+    // Sanitized Unsold player preserves unsoldAt, and legacy Unsold falls back cleanly to updatedAt without leaking updatedAt
+    const sUnsold = sanitizePublicPlayer(mockState.players[3], teamLookup);
+    assert.equal(sUnsold.unsoldAt, '2026-11-25T09:15:00.000Z');
+    assert.equal(sUnsold.soldAt, null);
+
+    const sLegacyUnsold = sanitizePublicPlayer({
+      ...mockState.players[3],
+      unsoldAt: null,
+      updatedAt: new Date('2026-11-24T09:45:00.000Z')
+    }, teamLookup);
+    assert.equal(sLegacyUnsold.unsoldAt, '2026-11-24T09:45:00.000Z');
+    assert.equal('updatedAt' in sLegacyUnsold, false);
+
+    // Legacy Sold player without soldAt falls back cleanly to updatedAt ISO timestamp without leaking updatedAt
+    const sLegacySold = sanitizePublicPlayer({
+      ...mockState.players[0],
+      soldAt: null,
+      updatedAt: new Date('2026-11-24T08:30:00.000Z')
+    }, teamLookup);
+    assert.equal(sLegacySold.soldAt, '2026-11-24T08:30:00.000Z');
+    assert.equal('updatedAt' in sLegacySold, false);
+
+    // sanitizePublicAudiencePayload sets/preserves soldAt when status === 'sold' and unsoldAt when status === 'unsold'
+    const soldAudience = sanitizePublicAudiencePayload({
+      tournamentId,
+      bidAmount: 20000,
+      teamId: team1Id,
+      teamName: 'Royal Strikers',
+      player: mockState.players[0],
+      status: 'sold',
+      version: 10
+    }, teamLookup);
+    assert.equal(soldAudience.soldAt, '2026-11-25T10:00:00.000Z');
+    assert.equal(soldAudience.player.soldAt, '2026-11-25T10:00:00.000Z');
+    assertNoForbiddenKeys(soldAudience, 'soldAudience');
+
+    const unsoldAudience = sanitizePublicAudiencePayload({
+      tournamentId,
+      bidAmount: 1000,
+      player: mockState.players[3],
+      status: 'unsold',
+      version: 11
+    }, teamLookup);
+    assert.equal(unsoldAudience.unsoldAt, '2026-11-25T09:15:00.000Z');
+    assert.equal(unsoldAudience.player.unsoldAt, '2026-11-25T09:15:00.000Z');
+    assertNoForbiddenKeys(unsoldAudience, 'unsoldAudience');
 
     // Pending and Rejected players strictly return null
     assert.equal(sanitizePublicPlayer(mockState.players[4], teamLookup), null);
@@ -550,6 +601,7 @@ describe('Phase A: Public Tournament Privacy, Service, Cache & API Suite', () =>
     assert.equal(body.data.tournament.name, 'Premier Cricket Auction');
     assert.equal(body.data.tournament.isPublicLiveEnabled, true);
     assert.equal(body.data.auctionState.biddingActive, true);
+    assert.equal(body.data.auctionState.isOperatorOnline, false);
     assert.equal(body.data.auctionState.activePlayer.name, 'Active Batter');
     assert.equal(body.data.auctionState.activePlayer.age, 23);
     assert.equal(body.data.auctionState.highestBidder.teamName, 'Thunder Kings');

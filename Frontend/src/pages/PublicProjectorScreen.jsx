@@ -6,6 +6,7 @@ import { createTeamResolver } from '../components/live-screen/teamResolver';
 import BreakViewRenderer from '../components/live-screen/BreakViewRenderer';
 import LiveAuctionStage from '../components/live-screen/LiveAuctionStage';
 import SoldUnsoldOverlay from '../components/live-screen/SoldUnsoldOverlay';
+import PublicBrandSplash from '../components/public-hub/PublicBrandSplash';
 
 const ERROR_COPY = {
   PUBLIC_LIVE_DISABLED: {
@@ -80,79 +81,99 @@ function PublicProjectorScreen() {
 
   const modeTheme = DISPLAY_MODES[displayMode] || DISPLAY_MODES.night;
   const isRetriable = errorCode === 'NETWORK_ERROR' || errorCode === 'RATE_LIMITED';
+  const watermarkClass = displayMode === 'night'
+    ? 'bg-slate-950/65 border-white/15 text-white/80'
+    : 'bg-white/80 border-slate-300/80 text-slate-700';
+
+  const brandWatermark = (
+    <div
+      className={`pointer-events-none select-none fixed bottom-2.5 right-3.5 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border shadow-sm opacity-85 ${watermarkClass}`}
+    >
+      <img
+        src="/branding/clm-app-icon-180.png"
+        alt="CricLeagueManager"
+        className="w-3.5 h-3.5 rounded-sm object-contain"
+      />
+      <span className="text-[10px] font-bold tracking-wide">CricLeagueManager</span>
+    </div>
+  );
 
   if (loading) {
     return (
-      <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-slate-950 text-white flex flex-col items-center justify-center p-8 text-center">
-        <div className="w-12 h-12 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin mb-5" />
-        <h1 className="text-xl lg:text-2xl font-black uppercase tracking-widest text-slate-100">
-          Connecting to Live Projector Feed
-        </h1>
-        <p className="text-sm font-medium text-slate-400 mt-2">
-          Syncing tournament stage and live bids...
-        </p>
-      </div>
+      <>
+        <PublicBrandSplash isReady={false} />
+        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-[#0F1419]" />
+      </>
     );
   }
 
   if (errorCode) {
     const copy = ERROR_COPY[errorCode] || ERROR_COPY.NETWORK_ERROR;
     return (
-      <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-slate-950 text-white flex items-center justify-center p-6">
-        <div className="max-w-lg w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-2xl">
-          <span className={`inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-4 ${copy.accent}`}>
-            {copy.badge}
-          </span>
-          <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-white mb-3">
-            {copy.title}
-          </h1>
-          <p className="text-sm lg:text-base text-slate-300 leading-relaxed">
-            {errorMessage}
-          </p>
-          {isRetriable && (
-            <button
-              type="button"
-              onClick={refresh}
-              className="mt-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm px-6 py-2.5 rounded-xl transition cursor-pointer"
-            >
-              Retry Connection
-            </button>
-          )}
+      <>
+        <PublicBrandSplash isReady />
+        <div className="h-screen max-h-screen w-screen max-w-screen overflow-hidden bg-slate-950 text-white flex items-center justify-center p-6">
+          <div className="max-w-lg w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-2xl">
+            <span className={`inline-block text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-4 ${copy.accent}`}>
+              {copy.badge}
+            </span>
+            <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-white mb-3">
+              {copy.title}
+            </h1>
+            <p className="text-sm lg:text-base text-slate-300 leading-relaxed">
+              {errorMessage}
+            </p>
+            {isRetriable && (
+              <button
+                type="button"
+                onClick={refresh}
+                className="mt-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm px-6 py-2.5 rounded-xl transition cursor-pointer"
+              >
+                Retry Connection
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   if (!currentPlayer && screenView === 'live') {
     return (
-      <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col items-center justify-center p-8 text-center relative select-none transition-colors duration-500 ${modeTheme.page}`}>
-        <div className={`absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] ${modeTheme.gradient} z-0`} />
-        {connectionStatus !== 'connected' && (
-          <span className={`absolute top-5 right-5 z-10 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full border ${modeTheme.panel}`}>
-            {connectionStatus === 'connecting' ? 'Syncing...' : 'Reconnecting...'}
-          </span>
-        )}
-        <div className="relative z-10 flex flex-col items-center">
-          {tournament?.logoUrl && (
-            <img
-              src={tournament.logoUrl}
-              alt="Logo"
-              className="w-32 h-32 mb-6 rounded-full bg-white object-contain border-4 border-yellow-400 shadow-xl"
-            />
+      <>
+        <PublicBrandSplash isReady />
+        <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col items-center justify-center p-8 text-center relative select-none transition-colors duration-500 ${modeTheme.page}`}>
+          <div className={`absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] ${modeTheme.gradient} z-0`} />
+          {connectionStatus !== 'connected' && (
+            <span className={`absolute top-5 right-5 z-10 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full border ${modeTheme.panel}`}>
+              {connectionStatus === 'connecting' ? 'Syncing...' : 'Reconnecting...'}
+            </span>
           )}
-          <h1 className="text-4xl lg:text-6xl font-black uppercase mb-3 tracking-wide">
-            {tournament?.name || 'PREMIUM LEAGUE 2026'}
-          </h1>
-          <p className={`text-xl lg:text-2xl font-bold uppercase mt-4 ${displayMode === 'night' ? 'text-slate-300' : modeTheme.mutedText}`}>
-            Waiting for Auctioneer to start...
-          </p>
+          <div className="relative z-10 flex flex-col items-center">
+            {tournament?.logoUrl && (
+              <img
+                src={tournament.logoUrl}
+                alt="Logo"
+                className="w-32 h-32 mb-6 rounded-full bg-white object-contain border-4 border-yellow-400 shadow-xl"
+              />
+            )}
+            <h1 className="text-4xl lg:text-6xl font-black uppercase mb-3 tracking-wide">
+              {tournament?.name || 'PREMIUM LEAGUE 2026'}
+            </h1>
+            <p className={`text-xl lg:text-2xl font-bold uppercase mt-4 ${displayMode === 'night' ? 'text-slate-300' : modeTheme.mutedText}`}>
+              Waiting for Auctioneer to start...
+            </p>
+          </div>
+          {brandWatermark}
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col relative font-sans select-none transition-colors duration-500 ${modeTheme.page}`}>
+    <>
+      <PublicBrandSplash isReady />
+      <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col relative font-sans select-none transition-colors duration-500 ${modeTheme.page}`}>
       <div className={`absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] ${modeTheme.gradient} z-0`} />
 
       {/* HEADER (Zero on-screen admin or display controls) */}
@@ -240,7 +261,9 @@ function PublicProjectorScreen() {
         activeBidderLogo={activeBidderLogo}
         activeBidderFullName={activeBidderFullName}
       />
+      {brandWatermark}
     </div>
+    </>
   );
 }
 

@@ -816,4 +816,36 @@ describe('Phase B: Read-Only /public Socket.IO Namespace & Mutation Sync Suite',
 
     spectator.disconnect();
   });
+
+  test('8. Operator Control Panel connect and disconnect emit biddingStateUpdate with isOperatorOnline cleanly to /public', async () => {
+    const spectator = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+
+    const initialAuctionPromise = waitForEvent(spectator, 'publicAuctionSync');
+    await waitForConnect(spectator);
+    const initialAuction = await initialAuctionPromise;
+    assert.equal(initialAuction.isOperatorOnline, false);
+    await waitMs(80);
+
+    const onlinePromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const orgSocket = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    await waitForConnect(orgSocket);
+    const onlineState = await onlinePromise;
+    assert.equal(onlineState.isOperatorOnline, true);
+
+    const offlinePromise = waitForEvent(spectator, 'biddingStateUpdate');
+    orgSocket.disconnect();
+    const offlineState = await offlinePromise;
+    assert.equal(offlineState.isOperatorOnline, false);
+    assert.equal(offlineState.biddingActive, false);
+
+    spectator.disconnect();
+  });
 });

@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useMemo, useState } from 'react';
 import HamburgerMenu from '../components/HamburgerMenu';
 import PrerequisiteModal from '../components/PrerequisiteModal';
 import InfoModal from '../components/InfoModal';
+import LiveScreenShareModal from '../components/dashboard/LiveScreenShareModal';
 import { useNavigate } from 'react-router-dom';
 import { TournamentContext } from '../context/TournamentContext';
 
@@ -27,9 +28,13 @@ function Dashboard() {
   const [showBiddingModal, setShowBiddingModal] = useState(false);
   const [jitSaving, setJitSaving] = useState(false);
   const [infoModalType, setInfoModalType] = useState(null);
+  const [showLiveScreenModal, setShowLiveScreenModal] = useState(false);
 
   const normalizedPlan = useMemo(() => (organizerRole === 'SuperAdmin' ? 'Pro' : normalizePlanName(organizerPlan)), [organizerPlan, organizerRole]);
-  const activePolicy = useMemo(() => getEffectivePlanPolicy(organizerPlan, organizerRole), [organizerPlan, organizerRole, plansCacheKey]);
+  const activePolicy = useMemo(() => {
+    void plansCacheKey;
+    return getEffectivePlanPolicy(organizerPlan, organizerRole);
+  }, [organizerPlan, organizerRole, plansCacheKey]);
 
   const publicRegistrationUrl = useMemo(() => {
     if (!tournament?._id) return '';
@@ -264,7 +269,7 @@ function Dashboard() {
           switch(key) {
             case 'dashboard': navigate('/dashboard'); break;
             case 'tournament-settings': navigate('/tournament-settings'); break;
-            case 'view-auction': navigate('/live'); break;
+            case 'view-auction': setShowLiveScreenModal(true); break;
             case 'teams': navigate('/teams'); break;
             case 'players': navigate('/manage-players'); break;
             case 'registration-form': navigate('/registration-settings'); break;
@@ -404,24 +409,24 @@ function Dashboard() {
 
             <button
               type="button"
-              onClick={() => (activePolicy.canLiveScreen || organizerRole === 'SuperAdmin') ? navigate('/live') : handleUpgradeClick()}
-              className={`hidden sm:flex w-full items-center justify-between p-3.5 sm:p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-white border border-slate-700/80 active:scale-[0.98] transition group text-left cursor-pointer ${(!activePolicy.canLiveScreen && organizerRole !== 'SuperAdmin') ? 'opacity-75' : ''}`}
+              onClick={() => setShowLiveScreenModal(true)}
+              className="flex w-full items-center justify-between p-3.5 sm:p-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-white border border-slate-700/80 active:scale-[0.98] transition group text-left cursor-pointer"
             >
               <div className="flex items-center space-x-3 min-w-0">
                 <div className="w-10 h-10 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center text-xl shrink-0 border border-purple-500/30 group-hover:scale-105 transition-transform">
-                  {(!activePolicy.canLiveScreen && organizerRole !== 'SuperAdmin') ? '🔒' : '📺'}
+                  📺
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm sm:text-base font-black text-white leading-tight">
-                    Audience TV Display
+                    Live Screen & Public Links
                   </div>
                   <div className="text-[11px] text-slate-300 font-medium truncate mt-0.5">
-                    Live projector broadcast & sound effects
+                    Projector display & mobile spectator links
                   </div>
                 </div>
               </div>
               <span className="text-xs text-purple-300 font-bold px-2 py-0.5 rounded bg-white/10 shrink-0">
-                {(!activePolicy.canLiveScreen && organizerRole !== 'SuperAdmin') ? 'Pro 🔒' : 'Live →'}
+                Open →
               </span>
             </button>
           </div>
@@ -727,6 +732,14 @@ function Dashboard() {
         open={Boolean(infoModalType)}
         type={infoModalType}
         onClose={() => setInfoModalType(null)}
+      />
+
+      {/* 🌟 Live Screen 2-Option Chooser Modal 🌟 */}
+      <LiveScreenShareModal
+        open={showLiveScreenModal}
+        onClose={() => setShowLiveScreenModal(false)}
+        tournament={tournament}
+        onUpdateTournament={setTournament}
       />
     </div>
   );
