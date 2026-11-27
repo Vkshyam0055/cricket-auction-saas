@@ -18,6 +18,7 @@ const DEFAULT_PLANS = [
     canViewTeams: false,
     canLiveScreen: false,
     canCustomFields: false,
+    canLiveStreaming: true,
     features: ['Up to 3 Teams', 'Up to 50 Players Pool', 'Manual Player Entry', 'Basic Auction Room'],
     isPopular: false
   },
@@ -31,6 +32,7 @@ const DEFAULT_PLANS = [
     canViewTeams: true,
     canLiveScreen: true,
     canCustomFields: false,
+    canLiveStreaming: true,
     features: ['Up to 8 Teams', 'Up to 150 Players Pool', 'Live Projector Screen', 'Team Rosters & Purse Tracking'],
     isPopular: false
   },
@@ -44,6 +46,7 @@ const DEFAULT_PLANS = [
     canViewTeams: true,
     canLiveScreen: true,
     canCustomFields: true,
+    canLiveStreaming: true,
     features: ['Unlimited Teams', 'Unlimited Players Pool', 'Public Registration Link', 'Live Projector Screen', 'Priority Feature Access'],
     isPopular: true
   }
@@ -77,6 +80,10 @@ const seedAndBackfillPlans = async () => {
     }
     if (typeof existing.canCustomFields !== 'boolean') {
       updates.canCustomFields = defaultData.canCustomFields;
+      needsUpdate = true;
+    }
+    if (typeof existing.canLiveStreaming !== 'boolean') {
+      updates.canLiveStreaming = defaultData.canLiveStreaming;
       needsUpdate = true;
     }
 
@@ -116,6 +123,7 @@ router.put('/:id', fetchOrganizer, async (req, res) => {
       canViewTeams,
       canLiveScreen,
       canCustomFields,
+      canLiveStreaming,
       features,
       isPopular
     } = req.body;
@@ -148,6 +156,7 @@ router.put('/:id', fetchOrganizer, async (req, res) => {
     if (canViewTeams !== undefined) updates.canViewTeams = Boolean(canViewTeams);
     if (canLiveScreen !== undefined) updates.canLiveScreen = Boolean(canLiveScreen);
     if (canCustomFields !== undefined) updates.canCustomFields = Boolean(canCustomFields);
+    if (canLiveStreaming !== undefined) updates.canLiveStreaming = Boolean(canLiveStreaming);
     if (isPopular !== undefined) updates.isPopular = Boolean(isPopular);
     if (Array.isArray(features)) {
       updates.features = features.map((f) => String(f).trim()).filter(Boolean);

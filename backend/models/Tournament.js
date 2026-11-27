@@ -7,6 +7,14 @@ const autoIncrementSlabSchema = new mongoose.Schema({
     incrementPercentage: { type: Number, required: true }
 }, { _id: false });
 
+const broadcastSponsorSchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    logoUrl: { type: String, required: true, trim: true },
+    label: { type: String, default: '', trim: true, maxlength: 60 },
+    isActive: { type: Boolean, default: true },
+    order: { type: Number, default: 0 }
+}, { _id: true });
+
 const tournamentSchema = new mongoose.Schema({
     name: { type: String, required: true },
     logoUrl: { type: String, default: '' },
@@ -50,7 +58,26 @@ const tournamentSchema = new mongoose.Schema({
         selectedSquadTeam: { type: mongoose.Schema.Types.Mixed, default: null },
         version: { type: Number, default: 0 },
         updatedAtMs: { type: Number, default: 0 }
-    },    
+    },
+
+    isBroadcastEnabled: { type: Boolean, default: true },
+    broadcastStreamToken: { type: String, default: null, select: false },
+    broadcastConfig: {
+        themeId: { type: String, default: 'stage-classic' },
+        activeScene: {
+            type: String,
+            enum: ['live', 'team-budget', 'summary', 'break', 'clean-camera'],
+            default: 'live'
+        },
+        showTicker: { type: Boolean, default: true },
+        showSponsors: { type: Boolean, default: true },
+        showLowerThird: { type: Boolean, default: true },
+        showPoolStats: { type: Boolean, default: true },
+        sponsorRotationSec: { type: Number, default: 8, min: 3, max: 60 },
+        version: { type: Number, default: 0 },
+        updatedAtMs: { type: Number, default: 0 }
+    },
+    sponsors: { type: [broadcastSponsorSchema], default: [] },
 
     organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });

@@ -1,12 +1,20 @@
 const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
-const { getPublicTournamentSnapshot } = require('../services/publicTournamentService');
+const { getPublicTournamentSnapshot, buildPublicSnapshotFromDb } = require('../services/publicTournamentService');
 const { isBiddingPaused } = require('../utils/biddingState');
 const {
   sanitizeLiveScreenConfig,
   sanitizePublicAudiencePayload,
   buildPublicTeamLookup
 } = require('../utils/publicSanitizer');
+const {
+  computeBroadcastPoolStats,
+  computeBroadcastTeamRows
+} = require('../utils/broadcastStats');
+const {
+  getActiveBroadcastRoomSize,
+  forwardToBroadcastRoom
+} = require('./broadcastSocketHandler');
 
 const PUBLIC_NAMESPACE = '/public';
 const CATALOG_REFRESH_DEBOUNCE_MS = 250;
@@ -151,6 +159,7 @@ const emitPublicAudienceUpdate = (io, tournamentId, rawPayload = {}, teamLookupM
     );
 
     publicIo.to(getPublicTournamentRoom(tournamentId)).emit('updateAudienceScreen', sanitizedPayload);
+    forwardToBroadcastRoom(io, tournamentId, 'updateAudienceScreen', sanitizedPayload);
   } catch (error) {
     console.warn('[publicSocket] emitPublicAudienceUpdate failed:', error?.message || error);
   }
@@ -185,6 +194,7 @@ const emitPublicBiddingState = (io, tournamentId, { biddingActive, biddingPaused
     }
 
     publicIo.to(getPublicTournamentRoom(tournamentId)).emit('biddingStateUpdate', payload);
+    forwardToBroadcastRoom(io, tournamentId, 'biddingStateUpdate', payload);
   } catch (error) {
     console.warn('[publicSocket] emitPublicBiddingState failed:', error?.message || error);
   }
@@ -194,12 +204,43 @@ const emitPublicBreakSnapshot = async (io, tournamentId) => {
   try {
     const publicIo = getPublicNamespace(io);
     if (!publicIo || !tournamentId) return;
-    if (getActivePublicRoomSize(io, tournamentId) === 0) return;
 
-    const snapshot = await getPublicTournamentSnapshot(tournamentId, { bypassCache: true });
+    const hasPublicListeners = getActivePublicRoomSize(io, tournamentId) > 0;
+    const hasBroadcastListeners = getActiveBroadcastRoomSize(io, tournamentId) > 0;
+    if (!hasPublicListeners && !hasBroadcastListeners) return;
+
+    let snapshot = null;
+    let publicDisabled = false;
+    try {
+      snapshot = await getPublicTournamentSnapshot(tournamentId, { bypassCache: true });
+    } catch (err) {
+      if (err && err.code === 'PUBLIC_LIVE_DISABLED' && hasBroadcastListeners) {
+        publicDisabled = true;
+        snapshot = await buildPublicSnapshotFromDb(tournamentId, { ignorePublicDisabled: true });
+      } else {
+        throw err;
+      }
+    }
     if (!snapshot?.breakSnapshot) return;
 
-    publicIo.to(getPublicTournamentRoom(tournamentId)).emit('breakDataSnapshotUpdate', snapshot.breakSnapshot);
+    if (hasPublicListeners && !publicDisabled) {
+      publicIo.to(getPublicTournamentRoom(tournamentId)).emit('breakDataSnapshotUpdate', snapshot.breakSnapshot);
+    }
+
+    if (hasBroadcastListeners) {
+      forwardToBroadcastRoom(io, tournamentId, 'breakDataSnapshotUpdate', snapshot.breakSnapshot);
+      forwardToBroadcastRoom(io, tournamentId, 'broadcastStatsSync', {
+        broadcastStats: computeBroadcastPoolStats({
+          players: snapshot.players,
+          teams: snapshot.teams,
+          breakSnapshot: snapshot.breakSnapshot
+        }),
+        broadcastTeams: computeBroadcastTeamRows({
+          teams: snapshot.teams,
+          breakSnapshot: snapshot.breakSnapshot
+        })
+      });
+    }
   } catch (error) {
     if (error && ['PUBLIC_LIVE_DISABLED', 'TOURNAMENT_NOT_FOUND', 'INVALID_TOURNAMENT_ID'].includes(error.code)) {
       return;
@@ -212,7 +253,9 @@ const emitPublicCatalogRefresh = (io, tournamentId, reason = 'updated') => {
   try {
     const publicIo = getPublicNamespace(io);
     if (!publicIo || !tournamentId) return;
-    if (getActivePublicRoomSize(io, tournamentId) === 0) return;
+    const hasPublicListeners = getActivePublicRoomSize(io, tournamentId) > 0;
+    const hasBroadcastListeners = getActiveBroadcastRoomSize(io, tournamentId) > 0;
+    if (!hasPublicListeners && !hasBroadcastListeners) return;
 
     const key = String(tournamentId);
     pendingCatalogReasons.set(key, reason);
@@ -226,12 +269,17 @@ const emitPublicCatalogRefresh = (io, tournamentId, reason = 'updated') => {
       const latestReason = pendingCatalogReasons.get(key) || 'updated';
       pendingCatalogReasons.delete(key);
 
-      if (getActivePublicRoomSize(io, key) === 0) return;
-      publicIo.to(getPublicTournamentRoom(key)).emit('publicCatalogRefresh', {
+      const payload = {
         tournamentId: key,
         reason: latestReason,
         serverTimestamp: Date.now()
-      });
+      };
+      if (getActivePublicRoomSize(io, key) > 0) {
+        publicIo.to(getPublicTournamentRoom(key)).emit('publicCatalogRefresh', payload);
+      }
+      if (getActiveBroadcastRoomSize(io, key) > 0) {
+        forwardToBroadcastRoom(io, key, 'publicCatalogRefresh', payload);
+      }
     }, CATALOG_REFRESH_DEBOUNCE_MS);
 
     if (typeof timer.unref === 'function') {
