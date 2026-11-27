@@ -5,7 +5,7 @@ const Player = require('../models/Player');
 const AuctionState = require('../models/AuctionState');
 const { getAuctionStateForOrganizer, decorateTeamsWithMaxBid } = require('../utils/maxBid');
 const { buildTournamentScopeFilter, mergeWithTournamentScope } = require('../utils/tournamentScope');
-const { isBiddingActive, hasActiveOperators } = require('../utils/biddingState');
+const { isBiddingActive, isBiddingPaused, hasActiveOperators } = require('../utils/biddingState');
 const {
   sanitizePublicTournament,
   sanitizePublicTeam,
@@ -200,10 +200,14 @@ const buildPublicSnapshotFromDb = async (tournamentId) => {
     ? (sanitizedTeams.find((t) => String(t._id) === highestBidderId) || teamLookup.byId.get(highestBidderId) || null)
     : null;
 
-  const biddingActive = isBiddingActive(organizerId);
-  const isOperatorOnline = hasActiveOperators(organizerId);
+  const biddingActive = isBiddingActive(organizerId, tournamentDoc._id);
+  const biddingPaused = isBiddingPaused(organizerId, tournamentDoc._id);
+  const isOperatorOnline = hasActiveOperators(organizerId, tournamentDoc._id);
+  const auctionStateWithPause = rawAuctionState
+    ? { ...rawAuctionState, biddingPaused }
+    : { status: 'idle', biddingPaused };
   const sanitizedAuctionState = sanitizePublicAuctionState(
-    rawAuctionState,
+    auctionStateWithPause,
     activeSanitizedPlayer,
     highestBidderTeam,
     biddingActive,

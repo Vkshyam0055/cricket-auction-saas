@@ -66,6 +66,7 @@ export const deriveAuctionSnapshotState = (data) => {
       isAwaitingTeam: false,
       playerStatus: 'bidding',
       biddingActive: Boolean(data?.biddingActive),
+      biddingPaused: Boolean(data?.biddingPaused),
       isOperatorOnline: Boolean(data?.isOperatorOnline)
     };
   }
@@ -93,6 +94,7 @@ export const deriveAuctionSnapshotState = (data) => {
     isAwaitingTeam: isAwaiting,
     playerStatus: nextStatus,
     biddingActive: Boolean(data.biddingActive),
+    biddingPaused: Boolean(data?.biddingPaused),
     isOperatorOnline: Boolean(data?.isOperatorOnline)
   };
 };

@@ -180,6 +180,8 @@ const sanitizePublicAuctionState = (
   const isOperatorOnline = Boolean(
     stateDoc?.isOperatorOnline !== undefined ? stateDoc.isOperatorOnline : isOperatorOnlineFallback
   );
+  const biddingPausedField =
+    stateDoc?.biddingPaused !== undefined ? { biddingPaused: Boolean(stateDoc.biddingPaused) } : {};
   if (!stateDoc || typeof stateDoc !== 'object' || stateDoc.status === 'idle' || !sanitizedPlayer) {
     return {
       status: 'idle',
@@ -189,6 +191,7 @@ const sanitizePublicAuctionState = (
       activePlayer: null,
       highestBidder: null,
       biddingActive,
+      ...biddingPausedField,
       isOperatorOnline
     };
   }
@@ -209,6 +212,7 @@ const sanitizePublicAuctionState = (
     activePlayer: sanitizedPlayer,
     highestBidder: showTeam ? sanitizePublicTeamRef(sanitizedTeam) : null,
     biddingActive,
+    ...biddingPausedField,
     isOperatorOnline
   };
 };
@@ -294,7 +298,8 @@ const sanitizePublicAudiencePayload = (rawPayload = {}, teamLookupMap = null) =>
     ...(status === 'unsold' && effectiveUnsoldAt ? { unsoldAt: effectiveUnsoldAt } : {}),
     ...(payload.version !== undefined && payload.version !== null ? { version: safeNumber(payload.version, 0) } : {}),
     isAwaitingTeam,
-    biddingActive: Boolean(payload.biddingActive)
+    biddingActive: Boolean(payload.biddingActive),
+    ...(payload.biddingPaused !== undefined ? { biddingPaused: Boolean(payload.biddingPaused) } : {})
   };
 };
 

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
 const { getPublicTournamentSnapshot } = require('../services/publicTournamentService');
+const { isBiddingPaused } = require('../utils/biddingState');
 const {
   sanitizeLiveScreenConfig,
   sanitizePublicAudiencePayload,
@@ -53,7 +54,7 @@ const initPublicSockets = (io) => {
       }
 
       const tournament = await Tournament.findById(tournamentId)
-        .select('_id isPublicLiveEnabled')
+        .select('_id isPublicLiveEnabled organizer')
         .lean();
 
       if (!tournament) {
@@ -65,6 +66,7 @@ const initPublicSockets = (io) => {
       }
 
       socket.tournamentId = String(tournament._id);
+      socket.organizerId = tournament.organizer ? String(tournament.organizer) : null;
       socket.role = 'PublicSpectator';
       return next();
     } catch (error) {
@@ -107,7 +109,10 @@ const initPublicSockets = (io) => {
       if (!socket.connected) return;
 
       socket.emit('liveScreenConfigSync', snapshot.tournament?.liveScreenConfig || sanitizeLiveScreenConfig(null));
-      socket.emit('publicAuctionSync', snapshot.auctionState);
+      socket.emit('publicAuctionSync', {
+        ...snapshot.auctionState,
+        biddingPaused: socket.organizerId ? isBiddingPaused(socket.organizerId, socket.tournamentId) : false
+      });
       socket.emit('breakDataSnapshotSync', snapshot.breakSnapshot);
     } catch (error) {
       if (error && (error.code === 'PUBLIC_LIVE_DISABLED' || error.code === 'TOURNAMENT_NOT_FOUND')) {
@@ -163,7 +168,7 @@ const emitPublicScreenConfig = (io, tournamentId, config = {}) => {
   }
 };
 
-const emitPublicBiddingState = (io, tournamentId, { biddingActive, isOperatorOnline } = {}) => {
+const emitPublicBiddingState = (io, tournamentId, { biddingActive, biddingPaused, isOperatorOnline } = {}) => {
   try {
     const publicIo = getPublicNamespace(io);
     if (!publicIo || !tournamentId) return;
@@ -172,6 +177,9 @@ const emitPublicBiddingState = (io, tournamentId, { biddingActive, isOperatorOnl
       biddingActive: Boolean(biddingActive),
       tournamentId: String(tournamentId)
     };
+    if (typeof biddingPaused === 'boolean') {
+      payload.biddingPaused = biddingPaused;
+    }
     if (typeof isOperatorOnline === 'boolean') {
       payload.isOperatorOnline = isOperatorOnline;
     }

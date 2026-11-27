@@ -154,7 +154,46 @@ describe('Phase C: Frontend Public Auth Safety, Shared Stream, Projector & Contr
       assert.match(streamHookSrc, /publicCatalogRefresh/);
       assert.match(streamHookSrc, /publicAccessUpdated/);
       assert.match(streamHookSrc, /isOperatorOnline/);
+      assert.match(streamHookSrc, /biddingPaused/);
       assert.match(streamHookSrc, /hasLiveActivityInSession/);
+    });
+
+    test('3B. deriveAuctionSnapshotState preserves biddingPaused flag for both idle and active snapshots', async () => {
+      const { deriveAuctionSnapshotState } = await importFrontendModule('utils/publicAuctionStreamState.js');
+
+      const pausedActive = deriveAuctionSnapshotState({
+        status: 'bidding',
+        currentBid: 2000,
+        isAwaitingTeam: false,
+        biddingActive: false,
+        biddingPaused: true,
+        isOperatorOnline: true,
+        activePlayer: { _id: 'p1', name: 'Player One', basePrice: 2000 }
+      });
+      assert.equal(pausedActive.biddingPaused, true);
+      assert.equal(pausedActive.biddingActive, false);
+      assert.equal(pausedActive.isOperatorOnline, true);
+
+      const preStartIntro = deriveAuctionSnapshotState({
+        status: 'bidding',
+        currentBid: 2000,
+        isAwaitingTeam: false,
+        biddingActive: false,
+        biddingPaused: false,
+        isOperatorOnline: true,
+        activePlayer: { _id: 'p1', name: 'Player One', basePrice: 2000 }
+      });
+      assert.equal(preStartIntro.biddingPaused, false);
+      assert.equal(preStartIntro.biddingActive, false);
+
+      const idleSnapshot = deriveAuctionSnapshotState({
+        status: 'idle',
+        biddingActive: false,
+        biddingPaused: false,
+        isOperatorOnline: false
+      });
+      assert.equal(idleSnapshot.biddingPaused, false);
+      assert.equal(idleSnapshot.isOperatorOnline, false);
     });
   });
 
@@ -163,6 +202,7 @@ describe('Phase C: Frontend Public Auth Safety, Shared Stream, Projector & Contr
       const projectorSrc = readFrontendFile('pages/PublicProjectorScreen.jsx');
       const stageSrc = readFrontendFile('components/live-screen/LiveAuctionStage.jsx');
       const legacyLiveSrc = readFrontendFile('pages/LiveScreen.jsx');
+      const primitivesSrc = readFrontendFile('components/live-screen/BroadcastPrimitives.jsx');
 
       // Zero admin, exit, theme, layout, or break controls exposed to spectators
       for (const forbidden of [
@@ -186,6 +226,10 @@ describe('Phase C: Frontend Public Auth Safety, Shared Stream, Projector & Contr
       assert.match(projectorSrc, /<LiveAuctionStage/);
       assert.match(projectorSrc, /<SoldUnsoldOverlay/);
       assert.match(projectorSrc, /<PublicBrandSplash/);
+      assert.match(projectorSrc, /OPERATOR OFFLINE/);
+      assert.match(projectorSrc, /AUCTION PAUSED/);
+      assert.match(projectorSrc, /biddingPaused/);
+      assert.match(primitivesSrc, /offline:\s*WifiOff/);
       assert.match(projectorSrc, /pointer-events-none select-none/);
       assert.match(projectorSrc, /\/branding\/clm-app-icon-180\.png/);
       assert.match(projectorSrc, /CricLeagueManager/);

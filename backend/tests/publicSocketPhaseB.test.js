@@ -22,7 +22,13 @@ const {
   clearPublicBroadcastTimers
 } = require('../socket/publicSocketHandler');
 const { clearAllPublicTournamentCaches } = require('../services/publicTournamentService');
-const { setBiddingActive, clearBiddingState } = require('../utils/biddingState');
+const {
+  isBiddingActive,
+  isBiddingPaused,
+  hasActiveOperators,
+  setBiddingActive,
+  clearBiddingState
+} = require('../utils/biddingState');
 const { getJwtSecret } = require('../utils/sessionAuth');
 
 if (!process.env.JWT_SECRET) {
@@ -385,6 +391,10 @@ describe('Phase B: Read-Only /public Socket.IO Namespace & Mutation Sync Suite',
     });
 
     AuctionState.findOne = (filter) => {
+      if (mockState.extraAuctionStates && filter?.tournament) {
+        const extra = mockState.extraAuctionStates.get(String(filter.tournament));
+        if (extra) return mockQuery({ ...extra });
+      }
       if (filter?.tournament && String(filter.tournament) !== String(tournamentAId)) {
         return mockQuery(null);
       }
@@ -398,6 +408,10 @@ describe('Phase B: Read-Only /public Socket.IO Namespace & Mutation Sync Suite',
       }
       if (String(query?._id) === String(teamSessionId) && String(query?.team) === String(teamA1Id)) {
         return mockQuery({ _id: teamSessionId, team: teamA1Id, sessionRole: 'TeamOwner', expiresAt: new Date(Date.now() + 3600000), revokedAt: null });
+      }
+      if (mockState.extraTeamSessions) {
+        const hit = mockState.extraTeamSessions.find((s) => String(s._id) === String(query?._id) && String(s.team) === String(query?.team));
+        if (hit) return mockQuery({ ...hit });
       }
       return mockQuery(null);
     };
@@ -442,6 +456,7 @@ describe('Phase B: Read-Only /public Socket.IO Namespace & Mutation Sync Suite',
     app.use('/api/auction', require('../routes/auction'));
     app.use('/api/players', require('../routes/player'));
     app.use('/api/teams', require('../routes/team'));
+    app.use('/api/public/tournaments', require('../routes/publicTournament'));
 
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address();
@@ -845,7 +860,393 @@ describe('Phase B: Read-Only /public Socket.IO Namespace & Mutation Sync Suite',
     const offlineState = await offlinePromise;
     assert.equal(offlineState.isOperatorOnline, false);
     assert.equal(offlineState.biddingActive, false);
+    assert.equal(offlineState.biddingPaused, false);
 
     spectator.disconnect();
+  });
+
+  test('9. Explicit Organizer Pause vs pre-start Intro and Operator Offline sync cleanly to /public listeners and late-join publicAuctionSync', async () => {
+    const spectator = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+
+    const initialSyncPromise = waitForEvent(spectator, 'publicAuctionSync');
+    await waitForConnect(spectator);
+    const initialSync = await initialSyncPromise;
+    assert.equal(initialSync.biddingActive, false);
+    assert.equal(initialSync.biddingPaused, false);
+    assert.equal(initialSync.isOperatorOnline, false);
+    await waitMs(80);
+
+    // Operator comes online before Start Bidding
+    const onlinePromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const orgSocket = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    await waitForConnect(orgSocket);
+    const onlineEvt = await onlinePromise;
+    assert.equal(onlineEvt.isOperatorOnline, true);
+    assert.equal(onlineEvt.biddingActive, false);
+    assert.equal(onlineEvt.biddingPaused, false);
+
+    // Defensive check: socket setBiddingActive(false) when never started keeps biddingPaused: false (Player Intro intact)
+    const noopStopEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const noopAck = await new Promise((resolve) => {
+      orgSocket.emit('setBiddingActive', { active: false }, resolve);
+    });
+    const noopEvt = await noopStopEvtPromise;
+    assert.equal(noopAck.biddingPaused, false);
+    assert.equal(noopEvt.biddingPaused, false);
+    assert.equal(isBiddingPaused(organizerAId), false);
+
+    // 1. Organizer clicks Start Bidding -> biddingActive: true, biddingPaused: false
+    const startEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const startRes = await fetch(`${baseUrl}/api/auction/toggle-bidding?tournamentId=${tournamentAId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerAToken}` },
+      body: JSON.stringify({ active: true })
+    });
+    assert.equal(startRes.status, 200);
+    const startBody = await startRes.json();
+    assert.equal(startBody.biddingActive, true);
+    assert.equal(startBody.biddingPaused, false);
+    const startEvt = await startEvtPromise;
+    assert.equal(startEvt.biddingActive, true);
+    assert.equal(startEvt.biddingPaused, false);
+
+    const startMirrorEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const startAck = await new Promise((resolve) => {
+      orgSocket.emit('setBiddingActive', { active: true }, resolve);
+    });
+    const startMirrorEvt = await startMirrorEvtPromise;
+    assert.equal(startAck.biddingActive, true);
+    assert.equal(startAck.biddingPaused, false);
+    assert.equal(startMirrorEvt.biddingPaused, false);
+
+    // 2. Organizer explicitly clicks Pause -> biddingActive: false, biddingPaused: true
+    const pauseEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const pauseRes = await fetch(`${baseUrl}/api/auction/toggle-bidding?tournamentId=${tournamentAId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerAToken}` },
+      body: JSON.stringify({ active: false })
+    });
+    assert.equal(pauseRes.status, 200);
+    const pauseBody = await pauseRes.json();
+    assert.equal(pauseBody.biddingActive, false);
+    assert.equal(pauseBody.biddingPaused, true);
+    const pauseEvt = await pauseEvtPromise;
+    assert.equal(pauseEvt.biddingActive, false);
+    assert.equal(pauseEvt.biddingPaused, true);
+    assert.equal(pauseEvt.isOperatorOnline, true);
+    assert.equal(isBiddingPaused(organizerAId), true);
+
+    // ControlPanel socket mirror of pause keeps biddingPaused: true
+    const pauseMirrorEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const pauseAck = await new Promise((resolve) => {
+      orgSocket.emit('setBiddingActive', { active: false }, resolve);
+    });
+    const pauseMirrorEvt = await pauseMirrorEvtPromise;
+    assert.equal(pauseAck.biddingPaused, true);
+    assert.equal(pauseMirrorEvt.biddingPaused, true);
+
+    // Late-joining projector receives biddingPaused: true in initial publicAuctionSync
+    const lateSpectator = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const lateSyncPromise = waitForEvent(lateSpectator, 'publicAuctionSync');
+    await waitForConnect(lateSpectator);
+    const lateSync = await lateSyncPromise;
+    assert.equal(lateSync.biddingActive, false);
+    assert.equal(lateSync.biddingPaused, true);
+    assert.equal(lateSync.isOperatorOnline, true);
+
+    // 3. Organizer resumes -> biddingActive: true, biddingPaused: false
+    const resumeEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    const resumeRes = await fetch(`${baseUrl}/api/auction/toggle-bidding?tournamentId=${tournamentAId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerAToken}` },
+      body: JSON.stringify({ active: true })
+    });
+    assert.equal(resumeRes.status, 200);
+    const resumeBody = await resumeRes.json();
+    assert.equal(resumeBody.biddingActive, true);
+    assert.equal(resumeBody.biddingPaused, false);
+    const resumeEvt = await resumeEvtPromise;
+    assert.equal(resumeEvt.biddingActive, true);
+    assert.equal(resumeEvt.biddingPaused, false);
+    assert.equal(isBiddingPaused(organizerAId), false);
+
+    // 4. Operator disconnects -> clears biddingPaused and marks isOperatorOnline: false
+    const offlineEvtPromise = waitForEvent(spectator, 'biddingStateUpdate');
+    orgSocket.disconnect();
+    const offlineEvt = await offlineEvtPromise;
+    assert.equal(offlineEvt.isOperatorOnline, false);
+    assert.equal(offlineEvt.biddingActive, false);
+    assert.equal(offlineEvt.biddingPaused, false);
+    assert.equal(isBiddingPaused(organizerAId), false);
+
+    spectator.disconnect();
+    lateSpectator.disconnect();
+  });
+
+  test('10. HTTP Public Hub returns biddingPaused cleanly after reload & socket setBiddingActive invalidates 3s cache', async () => {
+    // Prime HTTP cache with initial active=false, paused=false state
+    const primeRes = await fetch(`${baseUrl}/api/public/tournaments/${tournamentAId}/hub`);
+    assert.equal(primeRes.status, 200);
+    const primeBody = await primeRes.json();
+    assert.equal(primeBody.data.auctionState.biddingPaused, false);
+
+    const orgSocket = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    await waitForConnect(orgSocket);
+
+    // Start then Pause via socket events (simulating socket-driven state changes within 3s cache window)
+    await new Promise((resolve) => orgSocket.emit('setBiddingActive', { active: true }, resolve));
+    const hubActiveRes = await fetch(`${baseUrl}/api/public/tournaments/${tournamentAId}/hub`);
+    assert.equal(hubActiveRes.status, 200);
+    const hubActiveBody = await hubActiveRes.json();
+    assert.equal(hubActiveBody.data.auctionState.biddingActive, true);
+    assert.equal(hubActiveBody.data.auctionState.biddingPaused, false);
+    assert.equal(hubActiveBody.data.auctionState.isOperatorOnline, true);
+
+    await new Promise((resolve) => orgSocket.emit('setBiddingActive', { active: false }, resolve));
+    const hubPausedRes = await fetch(`${baseUrl}/api/public/tournaments/${tournamentAId}/hub`);
+    assert.equal(hubPausedRes.status, 200);
+    const hubPausedBody = await hubPausedRes.json();
+    assert.equal(hubPausedBody.data.auctionState.biddingActive, false);
+    assert.equal(hubPausedBody.data.auctionState.biddingPaused, true);
+    assert.equal(hubPausedBody.data.auctionState.isOperatorOnline, true);
+
+    orgSocket.disconnect();
+  });
+
+  test('11. Concurrent tournaments under same organizer isolate pause/operator/room state & recover offline/reconnect without leakage', async () => {
+    const siblingTournamentId = new mongoose.Types.ObjectId('660000000000000000001299');
+    const siblingTeamId = new mongoose.Types.ObjectId('660000000000000000001399');
+    const siblingTeamSessionId = new mongoose.Types.ObjectId('660000000000000000001599');
+    const siblingPlayerId = new mongoose.Types.ObjectId('660000000000000000001499');
+
+    mockState.tournaments.push({
+      _id: siblingTournamentId,
+      name: 'Sibling Same-Org Cup',
+      logoUrl: '',
+      tournamentPoster: '',
+      venue: 'Chennai',
+      teamBudget: 100000,
+      minPlayersPerTeam: 3,
+      organizer: organizerAId,
+      isPublicLiveEnabled: true,
+      liveScreenConfig: { displayMode: 'night', layout: 'classic', photoSize: 'medium', screenView: 'live', breakView: 'teams-dashboard', selectedSquadTeam: '', version: 1, updatedAtMs: 1 }
+    });
+    mockState.teams.push({
+      _id: siblingTeamId,
+      teamName: 'Sibling Warriors',
+      shortName: 'SW',
+      tournament: siblingTournamentId,
+      organizer: organizerAId,
+      logoUrl: '',
+      totalPurse: 100000,
+      remainingPurse: 100000,
+      remoteAccessEnabled: true
+    });
+    mockState.players.push({
+      _id: siblingPlayerId,
+      name: 'Sibling Star',
+      age: 24,
+      city: 'Pune',
+      role: 'Batsman',
+      category: 'A',
+      basePrice: 3000,
+      organizer: organizerAId,
+      tournament: siblingTournamentId,
+      approvalStatus: 'Approved',
+      isIcon: false,
+      soldTo: null,
+      soldPrice: 0,
+      auctionStatus: 'ReadyForAuction'
+    });
+    mockState.extraTeamSessions = [
+      { _id: siblingTeamSessionId, team: siblingTeamId, sessionRole: 'TeamOwner', expiresAt: new Date(Date.now() + 3600000), revokedAt: null }
+    ];
+    mockState.extraAuctionStates = new Map([
+      [String(siblingTournamentId), {
+        _id: new mongoose.Types.ObjectId('660000000000000000001699'),
+        tournament: siblingTournamentId,
+        organizer: organizerAId,
+        activePlayer: siblingPlayerId,
+        currentBid: 3000,
+        highestBidder: null,
+        isAwaitingTeam: false,
+        status: 'bidding',
+        version: 1
+      }]
+    ]);
+
+    const siblingTeamToken = jwt.sign(
+      { role: 'TeamOwner', teamId: String(siblingTeamId), organizerId: String(organizerAId), tournamentId: String(siblingTournamentId), sid: String(siblingTeamSessionId) },
+      getJwtSecret(),
+      { expiresIn: '1h' }
+    );
+
+    const opPrimary = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const ownerPrimary = trackClient(ioClient(baseUrl, {
+      auth: { token: teamOwnerToken },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const ownerSibling = trackClient(ioClient(baseUrl, {
+      auth: { token: siblingTeamToken },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const pubPrimary = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const pubSibling = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(siblingTournamentId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+
+    const pubPrimarySyncPromise = waitForEvent(pubPrimary, 'publicAuctionSync');
+    const pubSiblingSyncPromise = waitForEvent(pubSibling, 'publicAuctionSync');
+    await Promise.all([
+      waitForConnect(opPrimary),
+      waitForConnect(ownerPrimary),
+      waitForConnect(ownerSibling),
+      pubPrimarySyncPromise,
+      pubSiblingSyncPromise
+    ]);
+    await waitMs(80);
+
+    // Track any unintended events leaked to sibling tournament clients
+    const siblingLeakedBidding = [];
+    const siblingLeakedAudience = [];
+    const pubSiblingLeakedBidding = [];
+    ownerSibling.on('biddingStateUpdate', (d) => siblingLeakedBidding.push(d));
+    ownerSibling.on('updateAudienceScreen', (d) => siblingLeakedAudience.push(d));
+    pubSibling.on('biddingStateUpdate', (d) => pubSiblingLeakedBidding.push(d));
+
+    // 1. Start bidding ONLY on primary tournament (same organizer!)
+    const startOwnerPromise = waitForEvent(ownerPrimary, 'biddingStateUpdate');
+    const startPubPromise = waitForEvent(pubPrimary, 'biddingStateUpdate');
+    const startAck = await new Promise((resolve) => opPrimary.emit('setBiddingActive', { active: true }, resolve));
+    assert.equal(startAck.biddingActive, true);
+    const [ownerStartEvt, pubStartEvt] = await Promise.all([startOwnerPromise, startPubPromise]);
+    assert.equal(ownerStartEvt.biddingActive, true);
+    assert.equal(pubStartEvt.biddingActive, true);
+
+    assert.equal(isBiddingActive(organizerAId, tournamentAId), true);
+    assert.equal(isBiddingActive(organizerAId, siblingTournamentId), false);
+    assert.equal(hasActiveOperators(organizerAId, tournamentAId), true);
+    assert.equal(hasActiveOperators(organizerAId, siblingTournamentId), false);
+
+    // Sibling team owner MUST still be blocked from remote bidding even though primary is active
+    const siblingBidAck = await new Promise((resolve) => {
+      ownerSibling.emit('requestRemoteBid', { playerId: String(siblingPlayerId) }, resolve);
+    });
+    assert.equal(siblingBidAck.success, false);
+    assert.match(siblingBidAck.message, /paused/i);
+
+    // 2. Connect operator on sibling tournament, pause primary -> must NOT affect sibling
+    const opSibling = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(siblingTournamentId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    await waitForConnect(opSibling);
+    // Clear events from opSibling's own connect
+    await waitMs(60);
+    siblingLeakedBidding.length = 0;
+    pubSiblingLeakedBidding.length = 0;
+
+    const pausePubPromise = waitForEvent(pubPrimary, 'biddingStateUpdate');
+    await new Promise((resolve) => opPrimary.emit('setBiddingActive', { active: false }, resolve));
+    const pausePubEvt = await pausePubPromise;
+    assert.equal(pausePubEvt.biddingPaused, true);
+    assert.equal(isBiddingPaused(organizerAId, tournamentAId), true);
+    assert.equal(isBiddingPaused(organizerAId, siblingTournamentId), false);
+    assert.equal(siblingLeakedBidding.length, 0);
+    assert.equal(pubSiblingLeakedBidding.length, 0);
+
+    // 3. Operator disconnect on primary goes offline ONLY on primary while sibling operator stays online!
+    const offlinePubPromise = waitForEvent(pubPrimary, 'biddingStateUpdate');
+    opPrimary.disconnect();
+    const offlinePubEvt = await offlinePubPromise;
+    assert.equal(offlinePubEvt.isOperatorOnline, false);
+    assert.equal(hasActiveOperators(organizerAId, tournamentAId), false);
+    assert.equal(hasActiveOperators(organizerAId, siblingTournamentId), true);
+    assert.equal(pubSiblingLeakedBidding.length, 0);
+
+    // 4. Operator reconnects WITHOUT reloading pubPrimary -> pubPrimary recovers isOperatorOnline: true
+    const onlinePubPromise = waitForEvent(pubPrimary, 'biddingStateUpdate');
+    const opPrimaryReconnected = trackClient(ioClient(baseUrl, {
+      auth: { token: organizerAToken, clientType: 'operator', tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    await waitForConnect(opPrimaryReconnected);
+    const recoveredOnlineEvt = await onlinePubPromise;
+    assert.equal(recoveredOnlineEvt.isOperatorOnline, true);
+    assert.equal(recoveredOnlineEvt.biddingActive, false);
+
+    // 5. Pause primary then disconnect/reconnect Public Projector -> recovers paused state cleanly via publicAuctionSync & /hub
+    await fetch(`${baseUrl}/api/auction/toggle-bidding?tournamentId=${tournamentAId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerAToken}` },
+      body: JSON.stringify({ active: true })
+    });
+    const rePausePubPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for paused biddingStateUpdate')), 2500);
+      const onState = (d) => {
+        if (d?.biddingPaused === true) {
+          clearTimeout(timer);
+          pubPrimary.off('biddingStateUpdate', onState);
+          resolve(d);
+        }
+      };
+      pubPrimary.on('biddingStateUpdate', onState);
+    });
+    await fetch(`${baseUrl}/api/auction/toggle-bidding?tournamentId=${tournamentAId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerAToken}` },
+      body: JSON.stringify({ active: false })
+    });
+    await rePausePubPromise;
+
+    pubPrimary.disconnect();
+    const reconnectedPub = trackClient(ioClient(`${baseUrl}/public`, {
+      auth: { tournamentId: String(tournamentAId) },
+      transports: ['websocket'],
+      reconnection: false
+    }));
+    const reconnectedSyncPromise = waitForEvent(reconnectedPub, 'publicAuctionSync');
+    await waitForConnect(reconnectedPub);
+    const reconnectedSync = await reconnectedSyncPromise;
+    assert.equal(reconnectedSync.biddingPaused, true);
+    assert.equal(reconnectedSync.isOperatorOnline, true);
+    assert.equal(siblingLeakedAudience.length, 0);
+
+    opPrimaryReconnected.disconnect();
+    opSibling.disconnect();
+    ownerPrimary.disconnect();
+    ownerSibling.disconnect();
+    pubSibling.disconnect();
+    reconnectedPub.disconnect();
   });
 });

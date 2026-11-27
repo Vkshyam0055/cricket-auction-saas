@@ -258,13 +258,14 @@ router.post('/validate-bid', async (req, res) => {
 });
 
 const emitTournamentBiddingStopped = (req) => {
-    setBiddingActive(req.user.id, false);
-    const io = req.app.get('io');
     const tournamentId = req.tournamentScope?.tournamentId;
+    setBiddingActive(req.user.id, false, { tournamentId });
+    const io = req.app.get('io');
     if (!io || !tournamentId) return;
 
     io.to(`tournament:${tournamentId}`).emit('biddingStateUpdate', {
         biddingActive: false,
+        biddingPaused: false,
         organizerId: req.user.id,
         tournamentId
     });
@@ -292,7 +293,7 @@ const syncPublicPlayerMutation = (
         const io = req.app.get('io');
         if (!io) return;
         if (biddingStopped) {
-            emitPublicBiddingState(io, tournamentId, { biddingActive: false });
+            emitPublicBiddingState(io, tournamentId, { biddingActive: false, biddingPaused: false });
         }
         if (audiencePayload) {
             emitPublicAudienceUpdate(io, tournamentId, audiencePayload);
@@ -339,7 +340,8 @@ router.put('/sell/:id', async (req, res) => {
             isRemote: false,
             bidSource: 'onsite',
             isAwaitingTeam: false,
-            biddingActive: false
+            biddingActive: false,
+            biddingPaused: false
         };
         emitTournamentAudienceUpdate(req, soldAudiencePayload);
         syncPublicPlayerMutation(req, {
@@ -388,7 +390,8 @@ router.put('/unsold/:id', async (req, res) => {
             isRemote: false,
             bidSource: 'onsite',
             isAwaitingTeam: false,
-            biddingActive: false
+            biddingActive: false,
+            biddingPaused: false
         };
         emitTournamentAudienceUpdate(req, unsoldAudiencePayload);
         syncPublicPlayerMutation(req, {
@@ -434,7 +437,8 @@ router.put('/undo/:id', async (req, res) => {
                 isRemote: false,
                 bidSource: 'onsite',
                 isAwaitingTeam: false,
-                biddingActive: false
+                biddingActive: false,
+                biddingPaused: false
             };
             emitTournamentAudienceUpdate(req, undoAudiencePayload);
         }
@@ -508,7 +512,8 @@ router.post('/reset-auction', async (req, res) => {
             isRemote: false,
             bidSource: 'onsite',
             isAwaitingTeam: false,
-            biddingActive: false
+            biddingActive: false,
+            biddingPaused: false
         };
         emitTournamentAudienceUpdate(req, resetAudiencePayload);
         syncPublicPlayerMutation(req, {

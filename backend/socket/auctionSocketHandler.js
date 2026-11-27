@@ -6,7 +6,7 @@ const User = require('../models/User');
 const AuctionState = require('../models/AuctionState');
 const { getEffectivePlanPolicy, resolveEffectivePlan } = require('../utils/planPolicy');
 const { validateSessionById, validateTeamOwnerSession, revokeSessionById, getJwtSecret } = require('../utils/sessionAuth');
-const { isBiddingActive, setBiddingActive, registerOperatorSocket, removeOperatorSocket, hasActiveOperators } = require('../utils/biddingState');
+const { isBiddingActive, isBiddingPaused, setBiddingActive, registerOperatorSocket, removeOperatorSocket, hasActiveOperators } = require('../utils/biddingState');
 const auctionService = require('../services/auctionService');
 const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
 const {
@@ -137,12 +137,13 @@ function initAuctionSockets(io) {
 
         const isOperator = socket.role === 'Organizer' && socket.clientType === 'operator';
         if (isOperator) {
-            registerOperatorSocket(socket.organizerId, socket.id);
+            registerOperatorSocket(socket.organizerId, socket.id, socket.tournamentId);
         }
 
         socket.emit('biddingStateUpdate', {
-            biddingActive: isBiddingActive(socket.organizerId),
-            isOperatorOnline: hasActiveOperators(socket.organizerId)
+            biddingActive: isBiddingActive(socket.organizerId, socket.tournamentId),
+            biddingPaused: isBiddingPaused(socket.organizerId, socket.tournamentId),
+            isOperatorOnline: hasActiveOperators(socket.organizerId, socket.tournamentId)
         });
 
         const room = `organizer:${socket.organizerId}`;
@@ -157,7 +158,8 @@ function initAuctionSockets(io) {
         if (isOperator && socket.tournamentId) {
             invalidatePublicTournamentCache(socket.tournamentId);
             emitPublicBiddingState(io, socket.tournamentId, {
-                biddingActive: isBiddingActive(socket.organizerId),
+                biddingActive: isBiddingActive(socket.organizerId, socket.tournamentId),
+                biddingPaused: isBiddingPaused(socket.organizerId, socket.tournamentId),
                 isOperatorOnline: true
             });
         }
@@ -230,7 +232,7 @@ function initAuctionSockets(io) {
             }
             socket._lastSessionCheck = Date.now();
 
-            if (!isBiddingActive(socket.teamOwner.organizerId)) {
+            if (!isBiddingActive(socket.teamOwner.organizerId, socket.teamOwner.tournamentId)) {
                 if (typeof callback === 'function') {
                     callback({ success: false, message: 'Bidding is currently paused by the organizer.' });
                 }
@@ -296,7 +298,8 @@ function initAuctionSockets(io) {
                     version: result.state.version,
                     isRemote: true,
                     bidSource: 'remote',
-                    isAwaitingTeam: false
+                    isAwaitingTeam: false,
+                    biddingPaused: isBiddingPaused(socket.teamOwner.organizerId, socket.teamOwner.tournamentId)
                 };
 
                 const current = organizerActiveBids.get(tournamentKey) || [];
@@ -309,7 +312,8 @@ function initAuctionSockets(io) {
                 invalidatePublicTournamentCache(socket.teamOwner.tournamentId);
                 emitPublicAudienceUpdate(io, socket.teamOwner.tournamentId, {
                     ...liveBidPayload,
-                    biddingActive: isBiddingActive(socket.teamOwner.organizerId)
+                    biddingActive: isBiddingActive(socket.teamOwner.organizerId, socket.teamOwner.tournamentId),
+                    biddingPaused: isBiddingPaused(socket.teamOwner.organizerId, socket.teamOwner.tournamentId)
                 });
 
                 if (typeof callback === 'function') {
@@ -362,7 +366,8 @@ function initAuctionSockets(io) {
                 version: (currentVersion !== undefined && currentVersion !== null && currentVersion > 0) ? currentVersion : (data?.version || undefined),
                 isRemote: Boolean(data?.isRemote),
                 bidSource: data?.bidSource || (data?.isRemote ? 'remote' : 'onsite'),
-                biddingActive: data?.biddingActive !== undefined ? Boolean(data.biddingActive) : isBiddingActive(socket.organizerId)
+                biddingActive: data?.biddingActive !== undefined ? Boolean(data.biddingActive) : isBiddingActive(socket.organizerId, socket.tournamentId),
+                biddingPaused: data?.biddingPaused !== undefined ? Boolean(data.biddingPaused) : isBiddingPaused(socket.organizerId, socket.tournamentId)
             };
             broadcastToTournament('updateAudienceScreen', payload, false);
             emitPublicAudienceUpdate(io, socket.tournamentId, payload);
@@ -411,19 +416,23 @@ function initAuctionSockets(io) {
 
             organizerScreenConfigs.set(tournamentKey, nextConfig);
             broadcastToTournament('liveScreenConfigUpdate', nextConfig);
+            if (nextConfig.screenView === 'break') {
+                setBiddingActive(socket.organizerId, false, { tournamentId: socket.tournamentId });
+            }
             invalidatePublicTournamentCache(socket.tournamentId);
             emitPublicScreenConfig(io, socket.tournamentId, nextConfig);
 
             if (nextConfig.screenView === 'break') {
-                setBiddingActive(socket.organizerId, false);
                 broadcastToTournament('biddingStateUpdate', {
                     biddingActive: false,
+                    biddingPaused: false,
                     organizerId: socket.organizerId,
                     tournamentId: socket.tournamentId
                 });
                 emitPublicBiddingState(io, socket.tournamentId, {
                     biddingActive: false,
-                    isOperatorOnline: hasActiveOperators(socket.organizerId)
+                    biddingPaused: false,
+                    isOperatorOnline: hasActiveOperators(socket.organizerId, socket.tournamentId)
                 });
                 emitPublicBreakSnapshot(io, socket.tournamentId);
             }
@@ -464,36 +473,45 @@ function initAuctionSockets(io) {
                 return;
             }
 
-            setBiddingActive(socket.organizerId, active);
+            const nextPaused = active
+                ? false
+                : (isBiddingActive(socket.organizerId, socket.tournamentId) || isBiddingPaused(socket.organizerId, socket.tournamentId));
+            setBiddingActive(socket.organizerId, active, { paused: nextPaused, tournamentId: socket.tournamentId });
+            const resolvedPaused = isBiddingPaused(socket.organizerId, socket.tournamentId);
+            invalidatePublicTournamentCache(socket.tournamentId);
             broadcastToTournament('biddingStateUpdate', {
                 biddingActive: active,
+                biddingPaused: resolvedPaused,
                 organizerId: socket.organizerId,
                 tournamentId: socket.tournamentId
             });
             emitPublicBiddingState(io, socket.tournamentId, {
                 biddingActive: active,
-                isOperatorOnline: hasActiveOperators(socket.organizerId)
+                biddingPaused: resolvedPaused,
+                isOperatorOnline: hasActiveOperators(socket.organizerId, socket.tournamentId)
             });
 
             if (typeof callback === 'function') {
-                callback({ success: true, biddingActive: active });
+                callback({ success: true, biddingActive: active, biddingPaused: resolvedPaused });
             }
         });
 
         socket.on('disconnect', () => {
             clearTimeout(expiryTimer);
             if (isOperator) {
-                const remaining = removeOperatorSocket(socket.organizerId, socket.id);
+                const remaining = removeOperatorSocket(socket.organizerId, socket.id, socket.tournamentId);
                 if (remaining === 0) {
-                    setBiddingActive(socket.organizerId, false);
+                    setBiddingActive(socket.organizerId, false, { tournamentId: socket.tournamentId });
                     invalidatePublicTournamentCache(socket.tournamentId);
                     broadcastToTournament('biddingStateUpdate', {
                         biddingActive: false,
+                        biddingPaused: false,
                         organizerId: socket.organizerId,
                         tournamentId: socket.tournamentId
                     });
                     emitPublicBiddingState(io, socket.tournamentId, {
                         biddingActive: false,
+                        biddingPaused: false,
                         isOperatorOnline: false
                     });
                 }

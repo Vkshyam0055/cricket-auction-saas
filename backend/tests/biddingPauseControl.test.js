@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 
 const {
   isBiddingActive,
+  isBiddingPaused,
   setBiddingActive,
   registerOperatorSocket,
   removeOperatorSocket,
@@ -106,27 +107,51 @@ describe('Organizer Start Bidding / Pause Bidding Suite', () => {
   });
 
   describe('1. Bidding State Manager (Unit & Isolation)', () => {
-    test('Defaults to inactive (false) for any organizer', () => {
+    test('Defaults to inactive (false) and unpaused (false) for any organizer', () => {
       assert.equal(isBiddingActive(organizerId), false);
       assert.equal(isBiddingActive('non_existent_org'), false);
+      assert.equal(isBiddingPaused(organizerId), false);
+      assert.equal(isBiddingPaused('non_existent_org'), false);
     });
 
-    test('Toggles active state per organizer', () => {
+    test('Toggles active and explicit biddingPaused state per organizer', () => {
       setBiddingActive(organizerId, true);
       assert.equal(isBiddingActive(organizerId), true);
+      assert.equal(isBiddingPaused(organizerId), false);
+
+      // Explicit pause preserves paused: true
+      setBiddingActive(organizerId, false, { paused: true });
+      assert.equal(isBiddingActive(organizerId), false);
+      assert.equal(isBiddingPaused(organizerId), true);
+
+      // Resuming clears paused flag
+      setBiddingActive(organizerId, true);
+      assert.equal(isBiddingActive(organizerId), true);
+      assert.equal(isBiddingPaused(organizerId), false);
+
+      // Stopping without explicit paused flag (e.g. offline / sell / break) clears paused flag
+      setBiddingActive(organizerId, false, { paused: true });
+      assert.equal(isBiddingPaused(organizerId), true);
       setBiddingActive(organizerId, false);
       assert.equal(isBiddingActive(organizerId), false);
+      assert.equal(isBiddingPaused(organizerId), false);
     });
 
-    test('Strict multi-tenant isolation between organizers', () => {
+    test('Strict multi-tenant isolation between organizers (active & paused)', () => {
       setBiddingActive(organizerId, true);
       assert.equal(isBiddingActive(organizerId), true);
       assert.equal(isBiddingActive(organizerId2), false);
 
+      setBiddingActive(organizerId2, false, { paused: true });
+      assert.equal(isBiddingPaused(organizerId2), true);
+      assert.equal(isBiddingPaused(organizerId), false);
+
       setBiddingActive(organizerId2, true);
-      setBiddingActive(organizerId, false);
+      setBiddingActive(organizerId, false, { paused: true });
       assert.equal(isBiddingActive(organizerId), false);
+      assert.equal(isBiddingPaused(organizerId), true);
       assert.equal(isBiddingActive(organizerId2), true);
+      assert.equal(isBiddingPaused(organizerId2), false);
     });
 
     test('Operator socket lifecycle tracks active operators correctly', () => {
@@ -147,6 +172,37 @@ describe('Organizer Start Bidding / Pause Bidding Suite', () => {
       const remaining2 = removeOperatorSocket(organizerId, 'socket_2');
       assert.equal(remaining2, 0);
       assert.equal(hasActiveOperators(organizerId), false);
+    });
+
+    test('Isolates active, pause, and operator state across multiple tournaments under the same organizer', () => {
+      const tournamentA = '660000000000000000000311';
+      const tournamentB = '660000000000000000000312';
+
+      setBiddingActive(organizerId, true, { tournamentId: tournamentA });
+      assert.equal(isBiddingActive(organizerId, tournamentA), true);
+      assert.equal(isBiddingActive(organizerId, tournamentB), false);
+
+      setBiddingActive(organizerId, false, { paused: true, tournamentId: tournamentA });
+      assert.equal(isBiddingPaused(organizerId, tournamentA), true);
+      assert.equal(isBiddingPaused(organizerId, tournamentB), false);
+
+      registerOperatorSocket(organizerId, 'sock_tA', tournamentA);
+      registerOperatorSocket(organizerId, 'sock_tB', tournamentB);
+      assert.equal(hasActiveOperators(organizerId, tournamentA), true);
+      assert.equal(hasActiveOperators(organizerId, tournamentB), true);
+
+      setBiddingActive(organizerId, true, { tournamentId: tournamentB });
+      assert.equal(isBiddingActive(organizerId, tournamentB), true);
+      assert.equal(isBiddingPaused(organizerId, tournamentA), true);
+
+      // Disconnecting T1 operator stops ONLY T1 and preserves T2
+      const remainingA = removeOperatorSocket(organizerId, 'sock_tA', tournamentA);
+      assert.equal(remainingA, 0);
+      setBiddingActive(organizerId, false, { tournamentId: tournamentA });
+      assert.equal(hasActiveOperators(organizerId, tournamentA), false);
+      assert.equal(hasActiveOperators(organizerId, tournamentB), true);
+      assert.equal(isBiddingActive(organizerId, tournamentB), true);
+      assert.equal(isBiddingPaused(organizerId, tournamentA), false);
     });
   });
 
@@ -492,7 +548,7 @@ describe('Organizer Start Bidding / Pause Bidding Suite', () => {
         assert.equal(isBiddingActive(organizerId), false);
       });
 
-      test('POST /api/auction/toggle-bidding allows Organizer to toggle state', async () => {
+      test('POST /api/auction/toggle-bidding allows Organizer to toggle active and explicit biddingPaused state', async () => {
         const res = await fetch(`http://localhost:${port}/api/auction/toggle-bidding`, {
           method: 'POST',
           headers: {
@@ -506,7 +562,39 @@ describe('Organizer Start Bidding / Pause Bidding Suite', () => {
         const data = await res.json();
         assert.equal(data.success, true);
         assert.equal(data.biddingActive, true);
+        assert.equal(data.biddingPaused, false);
         assert.equal(isBiddingActive(organizerId), true);
+        assert.equal(isBiddingPaused(organizerId), false);
+
+        const pauseRes = await fetch(`http://localhost:${port}/api/auction/toggle-bidding`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${organizerToken}`
+          },
+          body: JSON.stringify({ active: false })
+        });
+        assert.equal(pauseRes.status, 200);
+        const pauseData = await pauseRes.json();
+        assert.equal(pauseData.success, true);
+        assert.equal(pauseData.biddingActive, false);
+        assert.equal(pauseData.biddingPaused, true);
+        assert.equal(isBiddingActive(organizerId), false);
+        assert.equal(isBiddingPaused(organizerId), true);
+
+        const resumeRes = await fetch(`http://localhost:${port}/api/auction/toggle-bidding`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${organizerToken}`
+          },
+          body: JSON.stringify({ active: true })
+        });
+        assert.equal(resumeRes.status, 200);
+        const resumeData = await resumeRes.json();
+        assert.equal(resumeData.biddingActive, true);
+        assert.equal(resumeData.biddingPaused, false);
+        assert.equal(isBiddingPaused(organizerId), false);
       });
     });
   });
