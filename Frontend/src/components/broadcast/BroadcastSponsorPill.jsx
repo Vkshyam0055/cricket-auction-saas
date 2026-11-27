@@ -29,21 +29,21 @@ export default function BroadcastSponsorPill({
 
   return (
     <div
-      className={`inline-flex items-center gap-3 rounded-xl border px-3.5 py-2 shadow-lg ${theme.surfaceChip}`}
+      className={`inline-flex items-center gap-3 rounded-2xl border px-4 py-2.5 shadow-2xl shrink-0 ${theme.surfaceChip}`}
     >
       <div className="flex flex-col leading-none">
-        <span className={`text-[11px] font-black uppercase tracking-[0.18em] ${theme.goldAccent}`}>
+        <span className={`text-xs font-black uppercase tracking-[0.16em] ${theme.goldAccent}`}>
           {current.label || 'Presented By'}
         </span>
         {!compact ? (
-          <span className={`text-sm font-extrabold truncate max-w-[180px] mt-0.5 ${theme.headingText}`}>
+          <span className={`text-base font-black truncate max-w-[200px] mt-1 ${theme.headingText}`}>
             {current.name}
           </span>
         ) : null}
       </div>
 
       {showImage ? (
-        <div className="h-10 min-w-[48px] max-w-[140px] rounded-lg bg-white/95 px-2 py-1 flex items-center justify-center overflow-hidden border border-white/20">
+        <div className="h-11 min-w-[56px] max-w-[150px] rounded-xl bg-white px-2.5 py-1 flex items-center justify-center overflow-hidden border border-white/25">
           <img
             src={current.logoUrl}
             alt={current.name}

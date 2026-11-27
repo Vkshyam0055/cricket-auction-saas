@@ -6,6 +6,7 @@ import AuctionSummaryOverlay from './scenes/AuctionSummaryOverlay';
 import AuctionBreakOverlay from './scenes/AuctionBreakOverlay';
 
 export default function BroadcastSceneRenderer({
+  orientation = 'landscape',
   broadcastConfig = {},
   tournament,
   sponsors = [],
@@ -31,6 +32,7 @@ export default function BroadcastSceneRenderer({
   if (activeScene === 'team-budget') {
     return (
       <TeamBudgetOverlay
+        orientation={orientation}
         tournament={tournament}
         sponsors={sponsors}
         broadcastConfig={broadcastConfig}
@@ -43,6 +45,7 @@ export default function BroadcastSceneRenderer({
   if (activeScene === 'summary') {
     return (
       <AuctionSummaryOverlay
+        orientation={orientation}
         tournament={tournament}
         sponsors={sponsors}
         broadcastConfig={broadcastConfig}
@@ -58,6 +61,7 @@ export default function BroadcastSceneRenderer({
   if (activeScene === 'break') {
     return (
       <AuctionBreakOverlay
+        orientation={orientation}
         tournament={tournament}
         sponsors={sponsors}
         broadcastConfig={broadcastConfig}
@@ -72,6 +76,7 @@ export default function BroadcastSceneRenderer({
   return (
     <>
       <BroadcastTopBar
+        orientation={orientation}
         tournament={tournament}
         sponsors={sponsors}
         broadcastConfig={broadcastConfig}
@@ -79,9 +84,10 @@ export default function BroadcastSceneRenderer({
         theme={theme}
       />
 
-      <div className="w-full flex flex-col gap-3 shrink-0">
+      <div className="w-full flex flex-col gap-3.5 shrink-0">
         {showLowerThird ? (
           <BroadcastLowerThird
+            orientation={orientation}
             currentPlayer={currentPlayer}
             liveBid={liveBid}
             isAwaitingTeam={isAwaitingTeam}
@@ -95,6 +101,7 @@ export default function BroadcastSceneRenderer({
 
         {showTicker ? (
           <BroadcastPurseTicker
+            orientation={orientation}
             teams={teams}
             leadingTeam={leadingTeam}
             isAwaitingTeam={isAwaitingTeam}

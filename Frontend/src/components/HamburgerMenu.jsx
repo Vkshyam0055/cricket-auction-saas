@@ -8,6 +8,7 @@ export default function HamburgerMenu({ open, onClose, profile, onNavigate, onLo
         { key: 'dashboard', icon: '📊', text: 'Dashboard' },
         { key: 'tournament-settings', icon: '⚙️', text: 'Tournament Settings' },
         { key: 'view-auction', icon: '📺', text: 'View Auction Live' },
+        { key: 'live-studio', icon: '🎥', text: 'Live Streaming Studio' },
       ],
     },
     {

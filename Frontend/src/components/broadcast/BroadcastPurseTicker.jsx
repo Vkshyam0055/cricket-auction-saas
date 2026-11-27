@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { CurrencyValue, TeamCrestBadge } from '../live-screen/BroadcastPrimitives';
 import { getInitialsLabel } from '../live-screen/liveStageState';
 
-const TEAMS_PER_PAGE = 7;
-
 const matchesLeadingTeam = (team, leadingTeam) => {
   if (!team || !leadingTeam) return false;
   const full = String(team.teamName || '').trim().toLowerCase();
@@ -14,6 +12,7 @@ const matchesLeadingTeam = (team, leadingTeam) => {
 };
 
 export default function BroadcastPurseTicker({
+  orientation = 'landscape',
   teams = [],
   leadingTeam = null,
   isAwaitingTeam = false,
@@ -23,33 +22,34 @@ export default function BroadcastPurseTicker({
 }) {
   const list = Array.isArray(teams) ? teams : [];
   const activeLeader = isAwaitingTeam ? null : leadingTeam;
-  const totalPages = list.length > TEAMS_PER_PAGE ? Math.ceil(list.length / TEAMS_PER_PAGE) : 1;
+  const perPage = orientation === 'portrait' ? 2 : 4;
+  const totalPages = list.length > perPage ? Math.ceil(list.length / perPage) : 1;
   const [pageIdx, setPageIdx] = useState(0);
 
   useEffect(() => {
     if (totalPages <= 1) return undefined;
     const timer = setInterval(() => {
       setPageIdx((prev) => (prev + 1) % totalPages);
-    }, 5000);
+    }, 6000);
     return () => clearInterval(timer);
   }, [totalPages]);
 
   if (list.length === 0) return null;
 
   const safePage = totalPages > 1 ? pageIdx % totalPages : 0;
-  const start = safePage * TEAMS_PER_PAGE;
-  const visibleTeams = list.slice(start, start + TEAMS_PER_PAGE);
+  const start = safePage * perPage;
+  const visibleTeams = list.slice(start, start + perPage);
   const squadsByTeam = breakSnapshot?.squadsByTeam || {};
   const minSquad = Number(tournament?.minPlayersPerTeam || 15);
 
   return (
-    <div className={`w-full rounded-xl border px-4 py-2 flex items-center gap-4 shadow-xl ${theme.surfaceBar}`}>
-      <div className={`flex items-center gap-2 border-r pr-4 shrink-0 ${theme.dividerLine}`}>
-        <span className={`text-xs font-black uppercase tracking-[0.2em] ${theme.goldAccent}`}>
+    <div className={`w-full rounded-2xl border px-5 py-3 flex items-center gap-4 shadow-2xl ${theme.surfaceBar}`}>
+      <div className={`flex items-center gap-2.5 border-r pr-4 shrink-0 ${theme.dividerLine}`}>
+        <span className={`text-sm font-black uppercase tracking-[0.18em] ${theme.goldAccent}`}>
           Team Purses
         </span>
         {totalPages > 1 ? (
-          <span className={`text-xs font-bold tabular-nums ${theme.mutedText}`}>
+          <span className={`px-2 py-0.5 rounded-md border text-xs font-black tabular-nums ${theme.surfaceChip}`}>
             {safePage + 1}/{totalPages}
           </span>
         ) : null}
@@ -69,11 +69,11 @@ export default function BroadcastPurseTicker({
           return (
             <div
               key={team._id || team.teamName}
-              className={`px-3 py-0.5 flex items-center justify-between gap-2 min-w-0 ${
-                isLeading ? 'border-b-2 border-[#E5A93C]' : ''
+              className={`px-4 py-0.5 flex items-center justify-between gap-3 min-w-0 ${
+                isLeading ? 'border-b-2 border-[#EAB308]' : ''
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <TeamCrestBadge
                   logoUrl={team.logoUrl || team.logo}
                   teamName={team.teamName}
@@ -84,15 +84,15 @@ export default function BroadcastPurseTicker({
                     border: theme.dividerLine,
                     accentGoldText: theme.goldAccent
                   }}
-                  sizeClass="w-7 h-7"
-                  roundedClass="rounded-lg"
-                  textClass="text-[10px]"
+                  sizeClass="w-10 h-10"
+                  roundedClass="rounded-xl"
+                  textClass="text-xs"
                 />
                 <div className="min-w-0 leading-tight">
-                  <span className={`block text-sm font-black uppercase truncate ${isLeading ? theme.goldAccent : theme.headingText}`}>
+                  <span className={`block text-lg font-black uppercase truncate ${isLeading ? theme.goldAccent : theme.headingText}`}>
                     {shortCode}
                   </span>
-                  <span className={`block text-[11px] font-bold tabular-nums ${theme.mutedText}`}>
+                  <span className={`block text-sm font-bold tabular-nums ${theme.mutedText}`}>
                     {boughtCount}/{minSquad}
                   </span>
                 </div>
@@ -101,7 +101,7 @@ export default function BroadcastPurseTicker({
               <CurrencyValue
                 value={team.remainingPurse || 0}
                 compact
-                className={`text-base font-black shrink-0 ${isLeading ? theme.goldAccent : theme.emeraldText}`}
+                className={`text-2xl font-black shrink-0 ${isLeading ? theme.goldAccent : theme.emeraldText}`}
               />
             </div>
           );

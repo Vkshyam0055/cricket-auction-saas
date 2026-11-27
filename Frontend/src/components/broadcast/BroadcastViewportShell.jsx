@@ -1,22 +1,39 @@
 import { useEffect, useState } from 'react';
 
-const STAGE_WIDTH = 1920;
-const STAGE_HEIGHT = 1080;
+const LANDSCAPE_WIDTH = 1920;
+const LANDSCAPE_HEIGHT = 1080;
+const PORTRAIT_WIDTH = 1080;
+const PORTRAIT_HEIGHT = 1920;
 
-const computeStageScale = () => {
-  if (typeof window === 'undefined') return 1;
-  const vw = Math.max(320, window.innerWidth || STAGE_WIDTH);
-  const vh = Math.max(180, window.innerHeight || STAGE_HEIGHT);
-  return Math.min(vw / STAGE_WIDTH, vh / STAGE_HEIGHT);
+const detectViewportOrientation = () => {
+  if (typeof window === 'undefined') return 'landscape';
+  return window.innerWidth < window.innerHeight ? 'portrait' : 'landscape';
+};
+
+const computeStageMetrics = (orientation) => {
+  const stageWidth = orientation === 'portrait' ? PORTRAIT_WIDTH : LANDSCAPE_WIDTH;
+  const stageHeight = orientation === 'portrait' ? PORTRAIT_HEIGHT : LANDSCAPE_HEIGHT;
+  if (typeof window === 'undefined') {
+    return { stageWidth, stageHeight, scale: 1 };
+  }
+  const vw = Math.max(240, window.innerWidth || stageWidth);
+  const vh = Math.max(240, window.innerHeight || stageHeight);
+  return {
+    stageWidth,
+    stageHeight,
+    scale: Math.min(vw / stageWidth, vh / stageHeight)
+  };
 };
 
 /**
- * 16:9 1920x1080 transparent OBS / vMix / Prism Browser Source stage.
- * Forces html, body, and #root to transparent background while mounted,
- * scales uniformly to any capture viewport, and renders zero interactive controls.
+ * Auto-orienting 16:9 (1920x1080) / 9:16 (1080x1920) transparent OBS / vMix / Prism Browser Source stage.
+ * Forces html, body, and #root to transparent background while mounted on /broadcast/:tournamentId,
+ * updates dynamically on resize/orientationchange, and renders zero interactive controls.
  */
-export default function BroadcastViewportShell({ children }) {
-  const [scale, setScale] = useState(computeStageScale);
+export default function BroadcastViewportShell({ children, forcedOrientation }) {
+  const [viewportOrientation, setViewportOrientation] = useState(detectViewportOrientation);
+  const orientation = forcedOrientation || viewportOrientation;
+  const [metrics, setMetrics] = useState(() => computeStageMetrics(orientation));
 
   useEffect(() => {
     const htmlEl = document.documentElement;
@@ -39,11 +56,19 @@ export default function BroadcastViewportShell({ children }) {
       rootEl.style.setProperty('background-color', 'transparent', 'important');
     }
 
-    const handleResize = () => setScale(computeStageScale());
-    window.addEventListener('resize', handleResize);
+    const syncViewport = () => {
+      const nextOrientation = forcedOrientation || detectViewportOrientation();
+      setViewportOrientation(nextOrientation);
+      setMetrics(computeStageMetrics(nextOrientation));
+    };
+
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
       htmlEl.style.background = prevHtmlBg;
       htmlEl.style.backgroundColor = prevHtmlBgColor;
       bodyEl.style.background = prevBodyBg;
@@ -53,7 +78,11 @@ export default function BroadcastViewportShell({ children }) {
         rootEl.style.backgroundColor = prevRootBgColor;
       }
     };
-  }, []);
+  }, [forcedOrientation]);
+
+  const paddingClass = orientation === 'portrait'
+    ? 'px-6 pt-8 pb-12'
+    : 'px-10 pt-6 pb-8';
 
   return (
     <div
@@ -63,15 +92,15 @@ export default function BroadcastViewportShell({ children }) {
       <div
         className="relative shrink-0 overflow-hidden"
         style={{
-          width: `${STAGE_WIDTH}px`,
-          height: `${STAGE_HEIGHT}px`,
-          transform: `scale(${scale})`,
+          width: `${metrics.stageWidth}px`,
+          height: `${metrics.stageHeight}px`,
+          transform: `scale(${metrics.scale})`,
           transformOrigin: 'center center',
           backgroundColor: 'transparent'
         }}
       >
-        <div className="w-full h-full px-10 pt-6 pb-8 flex flex-col justify-between">
-          {children}
+        <div className={`w-full h-full ${paddingClass} flex flex-col justify-between`}>
+          {typeof children === 'function' ? children(orientation) : children}
         </div>
       </div>
     </div>

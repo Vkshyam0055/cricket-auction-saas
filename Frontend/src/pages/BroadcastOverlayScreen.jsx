@@ -77,11 +77,11 @@ export default function BroadcastOverlayScreen() {
     return (
       <BroadcastViewportShell>
         <div className="w-full h-full flex items-end justify-center pb-6">
-          <div className={`rounded-2xl border px-6 py-3 shadow-2xl ${theme.surfaceBar}`}>
-            <span className={`text-xs font-black uppercase tracking-[0.2em] mr-3 ${theme.goldAccent}`}>
+          <div className={`rounded-2xl border px-6 py-3.5 shadow-2xl ${theme.surfaceBar}`}>
+            <span className={`text-sm font-black uppercase tracking-[0.18em] mr-3 ${theme.goldAccent}`}>
               {errorCode}
             </span>
-            <span className={`text-sm font-semibold ${theme.bodyText}`}>
+            <span className={`text-base font-bold ${theme.bodyText}`}>
               {errorMessage}
             </span>
           </div>
@@ -92,23 +92,26 @@ export default function BroadcastOverlayScreen() {
 
   return (
     <BroadcastViewportShell>
-      <BroadcastSceneRenderer
-        broadcastConfig={broadcastConfig}
-        tournament={tournament}
-        sponsors={sponsors}
-        broadcastStats={broadcastStats}
-        broadcastTeams={broadcastTeams}
-        currentPlayer={currentPlayer}
-        liveBid={liveBid}
-        isAwaitingTeam={isAwaitingTeam}
-        playerStatus={playerStatus}
-        stageState={stageState}
-        leadingTeam={leadingTeam}
-        teams={teams}
-        players={players}
-        breakSnapshot={breakSnapshot}
-        theme={theme}
-      />
+      {(orientation) => (
+        <BroadcastSceneRenderer
+          orientation={orientation}
+          broadcastConfig={broadcastConfig}
+          tournament={tournament}
+          sponsors={sponsors}
+          broadcastStats={broadcastStats}
+          broadcastTeams={broadcastTeams}
+          currentPlayer={currentPlayer}
+          liveBid={liveBid}
+          isAwaitingTeam={isAwaitingTeam}
+          playerStatus={playerStatus}
+          stageState={stageState}
+          leadingTeam={leadingTeam}
+          teams={teams}
+          players={players}
+          breakSnapshot={breakSnapshot}
+          theme={theme}
+        />
+      )}
     </BroadcastViewportShell>
   );
 }
