@@ -10,21 +10,26 @@ const Tournament = require('../models/Tournament');
 const AuctionState = require('../models/AuctionState');
 const auctionService = require('../services/auctionService');
 const { getAuctionStateForOrganizer, decorateTeamsWithMaxBid } = require('../utils/maxBid');
-const { isBiddingActive, setBiddingActive } = require('../utils/biddingState');
+const { isBiddingActive, isBiddingPaused, setBiddingActive, hasActiveOperators } = require('../utils/biddingState');
 const { invalidatePublicTournamentCache } = require('../services/publicTournamentService');
 const { emitPublicAudienceUpdate, emitPublicBiddingState } = require('../socket/publicSocketHandler');
 
 const router = express.Router();
 
-const syncPublicAuctionMutation = (req, { audiencePayload = null, biddingActive = undefined } = {}) => {
+const syncPublicAuctionMutation = (req, { audiencePayload = null, biddingActive = undefined, biddingPaused = undefined } = {}) => {
   try {
     const tournamentId = req.tournamentScope?.tournamentId;
     if (!tournamentId) return;
     invalidatePublicTournamentCache(tournamentId);
     const io = req.app.get('io');
     if (!io) return;
+    const organizerId = req.user?.id || req.teamOwner?.organizerId;
     if (biddingActive !== undefined) {
-      emitPublicBiddingState(io, tournamentId, { biddingActive });
+      emitPublicBiddingState(io, tournamentId, {
+        biddingActive,
+        biddingPaused,
+        ...(organizerId ? { isOperatorOnline: hasActiveOperators(organizerId, tournamentId) } : {})
+      });
     }
     if (audiencePayload) {
       emitPublicAudienceUpdate(io, tournamentId, audiencePayload);
@@ -128,9 +133,11 @@ const sendAuctionError = (res, error) => res.status(error.statusCode || 500).jso
 router.get('/state', async (req, res) => {
   try {
     const organizerId = req.user?.id || req.teamOwner?.organizerId;
+    const tournamentId = req.tournamentScope?.tournamentId;
     const statePayload = await auctionService.getStatePayload({ organizerId, tournamentScope: req.tournamentScope });
-    const biddingActive = isBiddingActive(organizerId);
-    res.json(statePayload ? { ...statePayload, biddingActive } : null);
+    const biddingActive = isBiddingActive(organizerId, tournamentId);
+    const biddingPaused = isBiddingPaused(organizerId, tournamentId);
+    res.json(statePayload ? { ...statePayload, biddingActive, biddingPaused } : null);
   } catch (error) { sendAuctionError(res, error); }
 });
 
@@ -143,9 +150,9 @@ router.post('/start', async (req, res) => {
       playerId: req.body.playerId
     });
 
-    setBiddingActive(req.user.id, false);
-    const io = req.app.get('io');
     const tournamentId = req.tournamentScope?.tournamentId;
+    setBiddingActive(req.user.id, false, { tournamentId });
+    const io = req.app.get('io');
     const initialBid = Number(result.state?.currentBid ?? result.player?.basePrice ?? 0);
     const startAudiencePayload = {
       tournamentId,
@@ -165,18 +172,20 @@ router.post('/start', async (req, res) => {
       isRemote: false,
       bidSource: 'onsite',
       isAwaitingTeam: false,
-      biddingActive: false
+      biddingActive: false,
+      biddingPaused: false
     };
 
     if (io && tournamentId) {
       io.to(`tournament:${tournamentId}`).emit('biddingStateUpdate', {
         biddingActive: false,
+        biddingPaused: false,
         organizerId: req.user.id,
         tournamentId
       });
       io.to(`tournament:${tournamentId}`).emit('updateAudienceScreen', startAudiencePayload);
     }
-    syncPublicAuctionMutation(req, { audiencePayload: startAudiencePayload, biddingActive: false });
+    syncPublicAuctionMutation(req, { audiencePayload: startAudiencePayload, biddingActive: false, biddingPaused: false });
 
     res.json(result);
   }
@@ -187,19 +196,22 @@ router.post('/toggle-bidding', async (req, res) => {
   if (req.teamOwner) return res.status(403).json({ message: 'Only organizer can toggle bidding state.' });
   try {
     const active = Boolean(req.body.active);
-    setBiddingActive(req.user.id, active);
+    const paused = !active;
+    const tournamentId = req.tournamentScope?.tournamentId;
+    setBiddingActive(req.user.id, active, { paused, tournamentId });
     const io = req.app.get('io');
     if (io) {
-      if (req.tournamentScope?.tournamentId) {
-        io.to(`tournament:${req.tournamentScope.tournamentId}`).emit('biddingStateUpdate', {
+      if (tournamentId) {
+        io.to(`tournament:${tournamentId}`).emit('biddingStateUpdate', {
           biddingActive: active,
+          biddingPaused: paused,
           organizerId: req.user.id,
-          tournamentId: req.tournamentScope.tournamentId
+          tournamentId
         });
       }
     }
-    syncPublicAuctionMutation(req, { biddingActive: active });
-    res.json({ success: true, biddingActive: active });
+    syncPublicAuctionMutation(req, { biddingActive: active, biddingPaused: paused });
+    res.json({ success: true, biddingActive: active, biddingPaused: paused });
   } catch (error) {
     sendAuctionError(res, error);
   }
@@ -215,7 +227,8 @@ router.post('/bid', async (req, res) => {
   try {
     const isOrganizer = Boolean(req.user);
     const organizerId = isOrganizer ? req.user.id : req.teamOwner.organizerId;
-    if (!isBiddingActive(organizerId)) {
+    const tournamentId = req.tournamentScope?.tournamentId;
+    if (!isBiddingActive(organizerId, tournamentId)) {
       return res.status(409).json({ message: 'Bidding is currently paused by the organizer.', code: 'BIDDING_PAUSED' });
     }
     // Team Owner teamId is derived STRICTLY from authenticated session, never request body!
@@ -237,7 +250,6 @@ router.post('/bid', async (req, res) => {
     });
 
     const io = req.app.get('io');
-    const tournamentId = req.tournamentScope?.tournamentId;
     const liveBidPayload = {
       tournamentId,
       bidAmount: result.state.currentBid,
@@ -256,7 +268,8 @@ router.post('/bid', async (req, res) => {
       isRemote: !isOrganizer,
       bidSource: isOrganizer ? 'onsite' : 'remote',
       isAwaitingTeam: false,
-      biddingActive: isBiddingActive(organizerId)
+      biddingActive: isBiddingActive(organizerId, tournamentId),
+      biddingPaused: isBiddingPaused(organizerId, tournamentId)
     };
 
     if (io && tournamentId) {
@@ -272,7 +285,8 @@ router.post('/common-bid', async (req, res) => {
   if (req.teamOwner) return res.status(403).json({ message: 'Only organizer can trigger common bid.' });
   try {
     const organizerId = req.user.id;
-    if (!isBiddingActive(organizerId)) {
+    const tournamentId = req.tournamentScope?.tournamentId;
+    if (!isBiddingActive(organizerId, tournamentId)) {
       return res.status(409).json({ message: 'Bidding is currently paused by the organizer.', code: 'BIDDING_PAUSED' });
     }
 
@@ -284,7 +298,6 @@ router.post('/common-bid', async (req, res) => {
     });
 
     const io = req.app.get('io');
-    const tournamentId = req.tournamentScope?.tournamentId;
     const commonBidPayload = {
       tournamentId,
       bidAmount: result.state.currentBid,
@@ -303,7 +316,8 @@ router.post('/common-bid', async (req, res) => {
       isRemote: false,
       bidSource: 'onsite',
       isAwaitingTeam: true,
-      biddingActive: isBiddingActive(organizerId)
+      biddingActive: isBiddingActive(organizerId, tournamentId),
+      biddingPaused: isBiddingPaused(organizerId, tournamentId)
     };
 
     if (io && tournamentId) {
@@ -364,7 +378,8 @@ router.post('/reset-bid', async (req, res) => {
       isRemote: false,
       bidSource: 'onsite',
       isAwaitingTeam: false,
-      biddingActive: isBiddingActive(organizerId)
+      biddingActive: isBiddingActive(organizerId, tournamentId),
+      biddingPaused: isBiddingPaused(organizerId, tournamentId)
     };
 
     if (io && tournamentId) {
@@ -381,6 +396,7 @@ router.post('/restore-state', async (req, res) => {
   if (req.teamOwner) return res.status(403).json({ message: 'Only organizer can undo/restore auction state.' });
   try {
     const organizerId = req.user.id;
+    const tournamentId = req.tournamentScope?.tournamentId;
     const result = await auctionService.restoreAuctionState({
       organizerId,
       tournamentScope: req.tournamentScope,
@@ -392,9 +408,8 @@ router.post('/restore-state', async (req, res) => {
       expectedVersion: sanitizeExpectedVersion(req.body?.expectedVersion)
     });
 
-    setBiddingActive(organizerId, false);
+    setBiddingActive(organizerId, false, { tournamentId });
     const io = req.app.get('io');
-    const tournamentId = req.tournamentScope?.tournamentId;
     const committedBid = Number(result.state?.currentBid || 0);
     const committedStatus = result.state?.status || 'idle';
     const hasTeam = Boolean(result.team?._id && !result.state?.isAwaitingTeam && committedStatus !== 'unsold' && committedStatus !== 'idle');
@@ -416,20 +431,22 @@ router.post('/restore-state', async (req, res) => {
       isRemote: false,
       bidSource: 'onsite',
       isAwaitingTeam: Boolean(result.state?.isAwaitingTeam),
-      biddingActive: false
+      biddingActive: false,
+      biddingPaused: false
     };
 
     if (io && tournamentId) {
       io.to(`tournament:${tournamentId}`).emit('biddingStateUpdate', {
         biddingActive: false,
+        biddingPaused: false,
         organizerId,
         tournamentId
       });
       io.to(`tournament:${tournamentId}`).emit('updateAudienceScreen', restorePayload);
     }
-    syncPublicAuctionMutation(req, { audiencePayload: restorePayload, biddingActive: false });
+    syncPublicAuctionMutation(req, { audiencePayload: restorePayload, biddingActive: false, biddingPaused: false });
 
-    res.json({ ...result, biddingActive: false });
+    res.json({ ...result, biddingActive: false, biddingPaused: false });
   } catch (error) {
     sendAuctionError(res, error);
   }

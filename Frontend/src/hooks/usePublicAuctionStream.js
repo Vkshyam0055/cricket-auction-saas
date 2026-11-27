@@ -30,6 +30,7 @@ const createEmptyDataState = () => ({
   playerStatus: 'bidding',
   isAwaitingTeam: false,
   biddingActive: false,
+  biddingPaused: false,
   isOperatorOnline: false,
   hasLiveActivityInSession: false,
   screenConfig: { ...DEFAULT_SCREEN_CONFIG },
@@ -82,8 +83,27 @@ export function usePublicAuctionStream(tournamentId) {
     const nextAuction = shouldUpdateAuction ? deriveAuctionSnapshotState(snapshot.auctionState) : null;
     const nextConfig = shouldUpdateConfig ? normalizeScreenConfig(incomingConfig) : null;
 
+    const hasExplicitPaused = snapshot.auctionState?.biddingPaused !== undefined;
+
     setStreamState((prev) => {
       const isSameTournament = prev.loadedTournamentId === targetId;
+      let resolvedAuction = nextAuction || (isSameTournament ? {} : deriveAuctionSnapshotState(null));
+      if (nextAuction && !hasExplicitPaused) {
+        const prevPid = prev.currentPlayer?._id || prev.currentPlayer?.id;
+        const nextPid = nextAuction.currentPlayer?._id || nextAuction.currentPlayer?.id;
+        const shouldPreservePaused = Boolean(
+          prev.biddingPaused &&
+          !nextAuction.biddingActive &&
+          nextAuction.isOperatorOnline &&
+          nextAuction.playerStatus === 'bidding' &&
+          prevPid &&
+          nextPid &&
+          String(prevPid) === String(nextPid)
+        );
+        if (shouldPreservePaused) {
+          resolvedAuction = { ...nextAuction, biddingPaused: true };
+        }
+      }
       return {
         ...prev,
         loadedTournamentId: targetId,
@@ -94,7 +114,7 @@ export function usePublicAuctionStream(tournamentId) {
         teams: Array.isArray(snapshot.teams) ? snapshot.teams : (isSameTournament ? prev.teams : []),
         players: Array.isArray(snapshot.players) ? snapshot.players : (isSameTournament ? prev.players : []),
         breakSnapshot: nextBreak,
-        ...(nextAuction || (isSameTournament ? {} : deriveAuctionSnapshotState(null))),
+        ...resolvedAuction,
         screenConfig: nextConfig || (isSameTournament ? prev.screenConfig : { ...DEFAULT_SCREEN_CONFIG }),
         lastUpdatedAt: snapshot.serverTimestamp || Date.now()
       };
@@ -246,6 +266,11 @@ export function usePublicAuctionStream(tournamentId) {
           ? applySoldPlayerUpdate(prev.players, data)
           : (nextStatus === 'unsold' ? applyUnsoldPlayerUpdate(prev.players, data) : prev.players),
         biddingActive: data.biddingActive !== undefined ? Boolean(data.biddingActive) : prev.biddingActive,
+        biddingPaused: data.biddingPaused !== undefined
+          ? Boolean(data.biddingPaused)
+          : (data.biddingActive === true || ['sold', 'unsold', 'idle'].includes(nextStatus)
+            ? false
+            : prev.biddingPaused),
         hasLiveActivityInSession: nextStatus !== 'idle' ? true : prev.hasLiveActivityInSession,
         lastUpdatedAt: Date.now()
       }));
@@ -271,6 +296,14 @@ export function usePublicAuctionStream(tournamentId) {
       setStreamState((prev) => {
         const nextBiddingActive = typeof data.biddingActive === 'boolean' ? data.biddingActive : prev.biddingActive;
         const nextOperatorOnline = typeof data.isOperatorOnline === 'boolean' ? data.isOperatorOnline : prev.isOperatorOnline;
+        let nextBiddingPaused = prev.biddingPaused;
+        if (typeof data.biddingPaused === 'boolean') {
+          nextBiddingPaused = data.biddingPaused;
+        } else if (nextOperatorOnline === false || nextBiddingActive) {
+          nextBiddingPaused = false;
+        } else if (prev.biddingActive && !nextBiddingActive && nextOperatorOnline) {
+          nextBiddingPaused = true;
+        }
         const nextHasActivity =
           data.isOperatorOnline === false && !nextBiddingActive
             ? false
@@ -278,6 +311,7 @@ export function usePublicAuctionStream(tournamentId) {
         return {
           ...prev,
           biddingActive: nextBiddingActive,
+          biddingPaused: nextBiddingPaused,
           isOperatorOnline: nextOperatorOnline,
           hasLiveActivityInSession: nextHasActivity
         };
@@ -339,6 +373,7 @@ export function usePublicAuctionStream(tournamentId) {
       playerStatus: 'bidding',
       isAwaitingTeam: false,
       biddingActive: false,
+      biddingPaused: false,
       isOperatorOnline: false,
       hasLiveActivityInSession: false,
       screenConfig: { ...DEFAULT_SCREEN_CONFIG },
@@ -365,6 +400,7 @@ export function usePublicAuctionStream(tournamentId) {
     playerStatus: awaitingInitialTournament ? 'bidding' : streamState.playerStatus,
     isAwaitingTeam: awaitingInitialTournament ? false : streamState.isAwaitingTeam,
     biddingActive: awaitingInitialTournament ? false : streamState.biddingActive,
+    biddingPaused: awaitingInitialTournament ? false : streamState.biddingPaused,
     isOperatorOnline: awaitingInitialTournament ? false : streamState.isOperatorOnline,
     hasLiveActivityInSession: awaitingInitialTournament ? false : streamState.hasLiveActivityInSession,
     screenConfig: awaitingInitialTournament ? { ...DEFAULT_SCREEN_CONFIG } : streamState.screenConfig,

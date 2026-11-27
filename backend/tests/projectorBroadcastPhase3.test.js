@@ -8,8 +8,8 @@ const frontendSrc = path.resolve(__dirname, '../../Frontend/src');
 const readFrontendFile = (relPath) => fs.readFileSync(path.join(frontendSrc, relPath), 'utf8');
 const importFrontendModule = (relPath) => import(pathToFileURL(path.join(frontendSrc, relPath)).href);
 
-describe('Projector Broadcast Upgrade — Phase 3: Option A Offline Standby & 4 Broadcast Stage Layouts', () => {
-  test('1. Option A operator-offline standby rules work cleanly while preserving mid-bid PAUSED state', async () => {
+describe('Projector Broadcast Upgrade — Phase 3: Offline Standby, Explicit Pause & 4 Broadcast Stage Layouts', () => {
+  test('1. Stage state strictly distinguishes Pre-Bid Intro, Organizer Pause, Mid-Bid Pause, Operator Offline, and Resume', async () => {
     const { deriveLiveStageState } = await importFrontendModule('components/live-screen/liveStageState.js');
 
     const player = {
@@ -22,22 +22,112 @@ describe('Projector Broadcast Upgrade — Phase 3: Option A Offline Standby & 4 
       basePrice: 2000
     };
 
-    // Unbid intro player when operator leaves Control Panel -> Standby Showcase (suppresses Intro & Overlay)
+    // Scenario 1: Next player loaded, before Start Bidding -> Player Intro
+    const preStartIntro = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 2000,
+      liveTeam: '',
+      isAwaitingTeam: false,
+      biddingActive: false,
+      biddingPaused: false,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
+    });
+    assert.equal(preStartIntro.shouldShowStandby, false);
+    assert.equal(preStartIntro.isIntroStage, true);
+    assert.equal(preStartIntro.isOrganizerPausedPreBid, false);
+    assert.equal(preStartIntro.isOperatorOffline, false);
+    assert.equal(preStartIntro.stagePhase, 'intro');
+
+    // Scenario 2: Organizer explicitly pauses after starting bidding but before first bid -> Tournament Overview with AUCTION PAUSED
+    const preBidOrganizerPause = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 2000,
+      liveTeam: '',
+      isAwaitingTeam: false,
+      biddingActive: false,
+      biddingPaused: true,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
+    });
+    assert.equal(preBidOrganizerPause.shouldShowStandby, true);
+    assert.equal(preBidOrganizerPause.suppressResultOverlay, true);
+    assert.equal(preBidOrganizerPause.isIntroStage, false);
+    assert.equal(preBidOrganizerPause.isOrganizerPausedPreBid, true);
+    assert.equal(preBidOrganizerPause.isOperatorOffline, false);
+    assert.equal(preBidOrganizerPause.standbyReason, 'paused');
+    assert.equal(preBidOrganizerPause.stagePhase, 'paused-standby');
+
+    // Scenario 3: Organizer pauses after at least one bid -> Stage 2 with PAUSED badge
+    const organizerPausedMidBid = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 5000,
+      liveTeam: 'Alpha Lions',
+      isAwaitingTeam: false,
+      biddingActive: false,
+      biddingPaused: true,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
+    });
+    assert.equal(organizerPausedMidBid.shouldShowStandby, false);
+    assert.equal(organizerPausedMidBid.suppressResultOverlay, false);
+    assert.equal(organizerPausedMidBid.isBiddingPausedMidBid, true);
+    assert.equal(organizerPausedMidBid.isOrganizerPausedPreBid, false);
+    assert.equal(organizerPausedMidBid.isOperatorOffline, false);
+    assert.equal(organizerPausedMidBid.stagePhase, 'paused-mid-bid');
+    assert.equal(organizerPausedMidBid.shouldShowLeadingTeam, true);
+
+    // Scenario 4: Operator goes offline -> Standby with distinct OPERATOR OFFLINE indicator (pre-bid, mid-bid, Common BID & verdicts)
     const offlineIntro = deriveLiveStageState({
       currentPlayer: player,
       liveBid: 2000,
       liveTeam: '',
       isAwaitingTeam: false,
       biddingActive: false,
+      biddingPaused: false,
       playerStatus: 'bidding',
       isOperatorOnline: false
     });
     assert.equal(offlineIntro.shouldShowStandby, true);
     assert.equal(offlineIntro.suppressResultOverlay, true);
+    assert.equal(offlineIntro.isOperatorOffline, true);
+    assert.equal(offlineIntro.standbyReason, 'offline');
     assert.equal(offlineIntro.isIntroStage, false);
     assert.equal(offlineIntro.stagePhase, 'idle');
 
-    // Finalized SOLD / UNSOLD left over when operator is offline -> Standby Showcase & suppress stale result overlay
+    const offlineMidBid = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 5000,
+      liveTeam: 'Alpha Lions',
+      isAwaitingTeam: false,
+      biddingActive: false,
+      biddingPaused: false,
+      playerStatus: 'bidding',
+      isOperatorOnline: false
+    });
+    assert.equal(offlineMidBid.shouldShowStandby, true);
+    assert.equal(offlineMidBid.suppressResultOverlay, true);
+    assert.equal(offlineMidBid.isOperatorOffline, true);
+    assert.equal(offlineMidBid.standbyReason, 'offline');
+    assert.equal(offlineMidBid.isBiddingPausedMidBid, false);
+    assert.equal(offlineMidBid.shouldShowLeadingTeam, false);
+    assert.equal(offlineMidBid.stagePhase, 'idle');
+
+    const offlineMidCommonBid = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 3000,
+      liveTeam: '',
+      isAwaitingTeam: true,
+      biddingActive: false,
+      biddingPaused: false,
+      playerStatus: 'bidding',
+      isOperatorOnline: false
+    });
+    assert.equal(offlineMidCommonBid.shouldShowStandby, true);
+    assert.equal(offlineMidCommonBid.isOperatorOffline, true);
+    assert.equal(offlineMidCommonBid.standbyReason, 'offline');
+    assert.equal(offlineMidCommonBid.shouldShowLeadingTeam, false);
+
     const offlineSold = deriveLiveStageState({
       currentPlayer: player,
       liveBid: 8000,
@@ -49,6 +139,8 @@ describe('Projector Broadcast Upgrade — Phase 3: Option A Offline Standby & 4 
     });
     assert.equal(offlineSold.shouldShowStandby, true);
     assert.equal(offlineSold.suppressResultOverlay, true);
+    assert.equal(offlineSold.isOperatorOffline, true);
+    assert.equal(offlineSold.standbyReason, 'offline');
     assert.equal(offlineSold.shouldShowLeadingTeam, false);
 
     const offlineUnsold = deriveLiveStageState({
@@ -62,51 +154,37 @@ describe('Projector Broadcast Upgrade — Phase 3: Option A Offline Standby & 4 
     });
     assert.equal(offlineUnsold.shouldShowStandby, true);
     assert.equal(offlineUnsold.suppressResultOverlay, true);
+    assert.equal(offlineUnsold.isOperatorOffline, true);
 
-    // Mid-auction brief operator disconnect / refresh with active team bid -> stay on Stage 2 PAUSED
-    const offlineMidBid = deriveLiveStageState({
-      currentPlayer: player,
-      liveBid: 5000,
-      liveTeam: 'Alpha Lions',
-      isAwaitingTeam: false,
-      biddingActive: false,
-      playerStatus: 'bidding',
-      isOperatorOnline: false
-    });
-    assert.equal(offlineMidBid.shouldShowStandby, false);
-    assert.equal(offlineMidBid.suppressResultOverlay, false);
-    assert.equal(offlineMidBid.isBiddingPausedMidBid, true);
-    assert.equal(offlineMidBid.stagePhase, 'paused-mid-bid');
-    assert.equal(offlineMidBid.shouldShowLeadingTeam, true);
-
-    // Mid-auction disconnect during Common BID -> stay on Stage 2 PAUSED with team strictly suppressed
-    const offlineMidCommonBid = deriveLiveStageState({
-      currentPlayer: player,
-      liveBid: 3000,
-      liveTeam: '',
-      isAwaitingTeam: true,
-      biddingActive: false,
-      playerStatus: 'bidding',
-      isOperatorOnline: false
-    });
-    assert.equal(offlineMidCommonBid.shouldShowStandby, false);
-    assert.equal(offlineMidCommonBid.isBiddingPausedMidBid, true);
-    assert.equal(offlineMidCommonBid.stagePhase, 'paused-mid-bid');
-    assert.equal(offlineMidCommonBid.shouldShowLeadingTeam, false);
-
-    // Operator returns to Control Panel -> unbid player cleanly resumes Stage 1 Intro
-    const backOnlineIntro = deriveLiveStageState({
+    // Scenario 5: Resuming bidding restores active Stage 2 cleanly (both pre-bid and mid-bid)
+    const resumedActivePreBid = deriveLiveStageState({
       currentPlayer: player,
       liveBid: 2000,
       liveTeam: '',
       isAwaitingTeam: false,
-      biddingActive: false,
+      biddingActive: true,
+      biddingPaused: false,
       playerStatus: 'bidding',
       isOperatorOnline: true
     });
-    assert.equal(backOnlineIntro.shouldShowStandby, false);
-    assert.equal(backOnlineIntro.isIntroStage, true);
-    assert.equal(backOnlineIntro.stagePhase, 'intro');
+    assert.equal(resumedActivePreBid.shouldShowStandby, false);
+    assert.equal(resumedActivePreBid.isOrganizerPausedPreBid, false);
+    assert.equal(resumedActivePreBid.stagePhase, 'active-bidding');
+
+    const resumedActiveMidBid = deriveLiveStageState({
+      currentPlayer: player,
+      liveBid: 5000,
+      liveTeam: 'Alpha Lions',
+      isAwaitingTeam: false,
+      biddingActive: true,
+      biddingPaused: false,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
+    });
+    assert.equal(resumedActiveMidBid.shouldShowStandby, false);
+    assert.equal(resumedActiveMidBid.isBiddingPausedMidBid, false);
+    assert.equal(resumedActiveMidBid.stagePhase, 'active-bidding');
+    assert.equal(resumedActiveMidBid.shouldShowLeadingTeam, true);
   });
 
   test('2. resolveLeadingTeamDisplay suppresses team during Common BID and resolves purse/squad when leading', async () => {

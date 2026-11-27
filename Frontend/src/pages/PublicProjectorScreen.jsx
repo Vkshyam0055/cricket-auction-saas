@@ -54,6 +54,7 @@ function TournamentStandbyShowcase({
   soldCount = 0,
   unsoldCount = 0,
   leftCount = 0,
+  standbyMode = 'idle',
   modeTheme
 }) {
   const [failedPosterUrl, setFailedPosterUrl] = useState('');
@@ -67,6 +68,18 @@ function TournamentStandbyShowcase({
     Array.isArray(players) ? players.length : 0
   );
   const isPreAuction = soldCount === 0 && unsoldCount === 0;
+  const standbyBadge =
+    standbyMode === 'offline'
+      ? { variant: 'offline', label: 'OPERATOR OFFLINE' }
+      : standbyMode === 'paused'
+        ? { variant: 'paused', label: 'AUCTION PAUSED' }
+        : { variant: 'standby', label: isPreAuction ? 'AUCTION STARTING SOON' : 'AUCTION STANDBY' };
+  const standbyMessage =
+    standbyMode === 'offline'
+      ? 'Auction operator connection is offline. Stage will resume once operator reconnects.'
+      : standbyMode === 'paused'
+        ? 'Auction paused by organizer before first bid. Waiting for bidding to resume.'
+        : 'Waiting for the auctioneer to bring the next player onto the stage.';
   const posterUrl = String(tournament?.tournamentPoster || '').trim();
   const showPoster = Boolean(posterUrl && failedPosterUrl !== posterUrl);
   const squadsByTeam = breakSnapshot?.squadsByTeam || {};
@@ -87,60 +100,66 @@ function TournamentStandbyShowcase({
         ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
         : teams.length <= 8
           ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-4'
-          : teams.length <= 12
-            ? 'grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
-            : teams.length <= 16
-              ? 'grid-cols-4 lg:grid-cols-8'
-              : 'grid-cols-4 lg:grid-cols-8 xl:grid-cols-10';
+        : teams.length <= 12
+          ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+          : teams.length <= 16
+            ? 'grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8'
+            : 'grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-10';
 
-  const isCompactTeams = teams.length > 6;
+  const isCompactTeams = teams.length > 10;
 
   return (
-    <div className="h-full flex flex-col justify-between gap-3 lg:gap-4 min-h-0">
+    <div className={`h-full flex flex-col justify-between min-h-0 ${isCompactTeams ? 'gap-2.5 lg:gap-3' : 'gap-2.5 lg:gap-4'}`}>
       {/* Main Tournament Showcase Card */}
       <div
-        className={`flex-1 min-h-0 rounded-3xl border shadow-lg p-5 lg:p-7 flex flex-col justify-between gap-4 overflow-hidden ${modeTheme.surface} ${modeTheme.borderStrong || modeTheme.border}`}
+        className={`flex-1 min-h-0 rounded-3xl border shadow-lg flex flex-col justify-between overflow-hidden ${
+          isCompactTeams ? 'p-4 lg:p-5 2xl:p-7 gap-2.5 lg:gap-3' : 'p-4 lg:p-6 2xl:p-8 gap-3 lg:gap-4'
+        } ${modeTheme.surface} ${modeTheme.borderStrong || modeTheme.border}`}
       >
         {/* Top Row: Identity + Optional Poster */}
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="flex-1 min-w-0 flex flex-col items-center lg:items-start text-center lg:text-left justify-center gap-3">
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-between gap-4 overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col items-center md:items-start text-center md:text-left justify-center gap-1.5 lg:gap-2 min-h-0">
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 lg:gap-3 shrink-0">
               <TeamCrestBadge
                 logoUrl={tournament?.logoUrl}
                 teamName={tournamentName}
                 theme={modeTheme}
-                sizeClass="w-16 h-16 lg:w-20 lg:h-20"
+                sizeClass={isCompactTeams ? 'w-11 h-11 lg:w-14 lg:h-14 2xl:w-[4.5rem] 2xl:h-[4.5rem]' : 'w-11 h-11 md:w-14 md:h-14 lg:w-16 lg:h-16 2xl:w-20 2xl:h-20'}
                 roundedClass="rounded-2xl"
-                textClass="text-lg lg:text-xl"
+                textClass="text-base lg:text-xl"
               />
               <BroadcastStatusBadge
-                variant="standby"
-                label={isPreAuction ? 'AUCTION STARTING SOON' : 'AUCTION STANDBY'}
+                variant={standbyBadge.variant}
+                label={standbyBadge.label}
                 theme={modeTheme}
               />
             </div>
 
             <h2
-              className={`text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.06] break-words max-w-full ${modeTheme.headingText}`}
+              className={`${
+                tournamentName.length > 42
+                  ? 'text-lg sm:text-xl lg:text-3xl xl:text-4xl 2xl:text-5xl'
+                  : 'text-xl sm:text-2xl lg:text-4xl xl:text-[2.75rem] 2xl:text-6xl'
+              } font-black tracking-tight leading-[1.08] break-words max-w-full ${modeTheme.headingText}`}
             >
               {tournamentName}
             </h2>
 
             {venue ? (
-              <div className={`inline-flex items-center gap-2 text-sm lg:text-lg font-semibold ${modeTheme.mutedText}`}>
-                <MapPin className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${modeTheme.accentGoldText}`} />
+              <div className={`inline-flex items-center gap-1.5 lg:gap-2 text-xs lg:text-base 2xl:text-lg font-semibold ${modeTheme.mutedText}`}>
+                <MapPin className={`w-3.5 h-3.5 lg:w-5 lg:h-5 shrink-0 ${modeTheme.accentGoldText}`} />
                 <span className="truncate">{venue}</span>
               </div>
             ) : null}
 
-            <p className={`text-xs lg:text-sm font-medium ${modeTheme.subtleText || modeTheme.mutedText}`}>
-              Waiting for the auctioneer to bring the next player onto the stage.
+            <p className={`text-xs sm:text-sm lg:text-base 2xl:text-lg font-semibold shrink-0 ${modeTheme.bodyText || modeTheme.mutedText}`}>
+              {standbyMessage}
             </p>
           </div>
 
           {showPoster ? (
             <div
-              className={`hidden md:flex shrink-0 h-full max-h-[210px] lg:max-h-[250px] aspect-[16/10] rounded-2xl border overflow-hidden items-center justify-center ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+              className={`hidden md:flex shrink-0 h-full max-h-[200px] lg:max-h-[240px] aspect-[16/10] rounded-2xl border overflow-hidden items-center justify-center ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
             >
               <img
                 src={posterUrl}
@@ -153,7 +172,7 @@ function TournamentStandbyShowcase({
         </div>
 
         {/* Horizontal Row of 5 Tournament Stat Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 lg:gap-3 shrink-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 lg:gap-3.5 shrink-0">
           {statCards.map((stat) => {
             const StatIcon = stat.Icon;
             return (
@@ -162,12 +181,12 @@ function TournamentStandbyShowcase({
                 className={`rounded-2xl border px-3.5 py-2.5 lg:px-4 lg:py-3 flex flex-col justify-between ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-wider ${modeTheme.mutedText}`}>
+                  <span className={`text-xs 2xl:text-sm font-extrabold uppercase tracking-wider ${modeTheme.mutedText}`}>
                     {stat.label}
                   </span>
-                  <StatIcon className={`w-3.5 h-3.5 shrink-0 ${modeTheme.accentGoldText}`} />
+                  <StatIcon className={`w-4 h-4 shrink-0 ${modeTheme.accentGoldText}`} />
                 </div>
-                <div className={`mt-1 text-xl lg:text-2xl font-black tabular-nums leading-tight ${stat.isCurrency ? modeTheme.bidText : modeTheme.headingText}`}>
+                <div className={`mt-1 text-2xl lg:text-3xl 2xl:text-4xl font-black tabular-nums leading-tight ${stat.isCurrency ? modeTheme.bidText : modeTheme.headingText}`}>
                   {stat.isCurrency ? (
                     <CurrencyValue value={stat.value} compact />
                   ) : (
@@ -183,16 +202,16 @@ function TournamentStandbyShowcase({
       {/* Bottom Teams Purse & Squad Strip */}
       <div className={`rounded-2xl border px-3.5 py-2.5 shrink-0 ${modeTheme.surface} ${modeTheme.border}`}>
         <div className="flex items-center justify-between gap-2 mb-2">
-          <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-widest ${modeTheme.mutedText}`}>
+          <span className={`text-xs lg:text-sm font-extrabold uppercase tracking-widest ${modeTheme.mutedText}`}>
             Franchise Standings & Remaining Purse
           </span>
-          <span className={`text-[10px] lg:text-[11px] font-bold tabular-nums ${modeTheme.subtleText || modeTheme.mutedText}`}>
+          <span className={`text-xs lg:text-sm font-bold tabular-nums ${modeTheme.subtleText || modeTheme.mutedText}`}>
             {teams.length} {teams.length === 1 ? 'Team' : 'Teams'}
           </span>
         </div>
 
         {teams.length === 0 ? (
-          <p className={`text-xs font-semibold py-2 text-center ${modeTheme.mutedText}`}>
+          <p className={`text-sm font-semibold py-2 text-center ${modeTheme.mutedText}`}>
             Participating franchises will appear here once registered.
           </p>
         ) : (
@@ -206,7 +225,7 @@ function TournamentStandbyShowcase({
                 <div
                   key={team._id || team.teamName}
                   className={`rounded-xl border flex items-center gap-2 min-w-0 ${
-                    isCompactTeams ? 'px-2 py-1.5' : 'px-2.5 py-2'
+                    isCompactTeams ? 'px-2.5 py-1.5' : 'px-3 py-2'
                   } ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
                 >
                   <TeamCrestBadge
@@ -216,21 +235,21 @@ function TournamentStandbyShowcase({
                     theme={modeTheme}
                     sizeClass={isCompactTeams ? 'w-7 h-7' : 'w-8 h-8'}
                     roundedClass="rounded-lg"
-                    textClass="text-[10px]"
+                    textClass={isCompactTeams ? 'text-[10px] leading-none' : 'text-xs leading-none'}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className={`font-extrabold truncate ${isCompactTeams ? 'text-[11px]' : 'text-xs'} ${modeTheme.headingText}`}>
+                      <span className={`font-extrabold truncate ${isCompactTeams ? 'text-xs 2xl:text-sm' : 'text-xs lg:text-sm'} ${modeTheme.headingText}`}>
                         {team.shortName || team.teamName}
                       </span>
-                      <span className={`text-[10px] font-bold tabular-nums shrink-0 ${modeTheme.mutedText}`}>
+                      <span className={`text-[11px] 2xl:text-xs font-bold tabular-nums shrink-0 whitespace-nowrap ${modeTheme.mutedText}`}>
                         {boughtCount}/{minSquad}
                       </span>
                     </div>
                     <CurrencyValue
                       value={team.remainingPurse || 0}
                       compact
-                      className={`block font-black leading-tight ${isCompactTeams ? 'text-[11px]' : 'text-xs'} ${modeTheme.bidText}`}
+                      className={`block font-black leading-tight whitespace-nowrap ${isCompactTeams ? 'text-xs 2xl:text-sm' : 'text-xs lg:text-sm'} ${modeTheme.bidText}`}
                     />
                   </div>
                 </div>
@@ -260,6 +279,7 @@ function PublicProjectorScreen() {
     playerStatus,
     isAwaitingTeam,
     biddingActive,
+    biddingPaused,
     isOperatorOnline,
     screenConfig,
     breakSnapshot,
@@ -300,10 +320,11 @@ function PublicProjectorScreen() {
         liveTeam,
         isAwaitingTeam,
         biddingActive,
+        biddingPaused,
         playerStatus,
         isOperatorOnline
       }),
-    [currentPlayer, liveBid, liveTeam, isAwaitingTeam, biddingActive, playerStatus, isOperatorOnline]
+    [currentPlayer, liveBid, liveTeam, isAwaitingTeam, biddingActive, biddingPaused, playerStatus, isOperatorOnline]
   );
 
   const soldCount = getAccurateSoldCount({
@@ -325,6 +346,10 @@ function PublicProjectorScreen() {
   let headerBadge = { variant: 'live', label: 'LIVE', pulseDot: true };
   if (screenView === 'break') {
     headerBadge = { variant: 'break', label: 'BREAK', pulseDot: false };
+  } else if (stageState.isOperatorOffline) {
+    headerBadge = { variant: 'offline', label: 'OPERATOR OFFLINE', pulseDot: false };
+  } else if (stageState.isOrganizerPausedPreBid) {
+    headerBadge = { variant: 'paused', label: 'AUCTION PAUSED', pulseDot: false };
   } else if (stageState.shouldShowStandby || stageState.stagePhase === 'idle') {
     headerBadge = { variant: 'standby', label: 'STANDBY', pulseDot: false };
   } else if (stageState.isIntroStage) {
@@ -398,24 +423,24 @@ function PublicProjectorScreen() {
       <PublicBrandSplash isReady />
       <div className={`h-screen max-h-screen w-screen max-w-screen overflow-hidden flex flex-col relative font-sans select-none transition-colors duration-300 ${modeTheme.page}`}>
         {/* BROADCAST HEADER (Zero on-screen admin or display controls) */}
-        <header className={`relative z-10 px-4 lg:px-6 h-14 lg:h-16 flex items-center justify-between gap-4 border-b shrink-0 ${modeTheme.surface} ${modeTheme.border}`}>
+        <header className={`relative z-10 px-4 lg:px-6 min-h-14 lg:min-h-16 py-1.5 flex items-center justify-between gap-3 lg:gap-4 border-b shrink-0 ${modeTheme.surface} ${modeTheme.border}`}>
           {/* Left: Tournament Crest, Full Name & Venue */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <TeamCrestBadge
               logoUrl={tournament?.logoUrl}
               teamName={tournamentName}
               theme={modeTheme}
-              sizeClass="w-9 h-9 lg:w-10 lg:h-10"
+              sizeClass="w-9 h-9 lg:w-11 lg:h-11"
               roundedClass="rounded-xl"
-              textClass="text-xs"
+              textClass="text-xs lg:text-sm"
             />
-            <div className="min-w-0">
-              <h1 className={`text-sm sm:text-base lg:text-xl font-black tracking-wide uppercase truncate ${modeTheme.headingText}`}>
+            <div className="min-w-0 flex-1">
+              <h1 className={`text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl 2xl:text-2xl font-black tracking-wide uppercase leading-[1.15] line-clamp-2 ${modeTheme.headingText}`}>
                 {tournamentName}
               </h1>
               {tournamentVenue ? (
-                <div className={`flex items-center gap-1 text-[11px] font-semibold truncate ${modeTheme.mutedText}`}>
-                  <MapPin className={`w-3 h-3 shrink-0 ${modeTheme.accentGoldText}`} />
+                <div className={`flex items-center gap-1.5 text-[11px] lg:text-xs 2xl:text-sm font-semibold truncate ${modeTheme.mutedText}`}>
+                  <MapPin className={`w-3.5 h-3.5 shrink-0 ${modeTheme.accentGoldText}`} />
                   <span className="truncate">{tournamentVenue}</span>
                 </div>
               ) : null}
@@ -424,7 +449,7 @@ function PublicProjectorScreen() {
 
           {/* Center: Compact Pool Progress Readout */}
           <div
-            className={`hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-xl border text-xs font-bold tabular-nums shrink-0 ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
+            className={`hidden md:flex items-center gap-2 lg:gap-3 px-2.5 lg:px-4 py-1 lg:py-1.5 rounded-xl border text-[11px] lg:text-xs xl:text-sm font-extrabold tabular-nums shrink-0 ${modeTheme.surfaceRecessed} ${modeTheme.border}`}
           >
             <span className={modeTheme.accentEmeraldText}>{soldCount} Sold</span>
             <span className={modeTheme.subtleText || modeTheme.mutedText}>•</span>
@@ -496,6 +521,7 @@ function PublicProjectorScreen() {
                 soldCount={soldCount}
                 unsoldCount={unsoldCount}
                 leftCount={leftCount}
+                standbyMode={stageState.standbyReason || 'idle'}
                 modeTheme={modeTheme}
               />
             ) : (
@@ -505,6 +531,7 @@ function PublicProjectorScreen() {
                 liveTeam={liveTeam}
                 isAwaitingTeam={isAwaitingTeam}
                 biddingActive={biddingActive}
+                biddingPaused={biddingPaused}
                 playerStatus={playerStatus}
                 isOperatorOnline={isOperatorOnline}
                 layout={layout}

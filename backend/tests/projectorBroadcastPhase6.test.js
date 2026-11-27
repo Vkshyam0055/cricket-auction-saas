@@ -111,4 +111,47 @@ describe('Projector Broadcast Upgrade — Phase 6: Final Cross-System Audit & Vi
     assert.equal(dense18.tier, 'dense');
     assert.match(dense18.rowPaddingClass, /py-0/);
   });
+
+  test('4. Phase C responsive helpers handle ultra-long names, 9-digit bids, 20-team grids & 24-player cards', async () => {
+    const projectorSrc = readFrontendFile('pages/PublicProjectorScreen.jsx');
+    const squadSrc = readFrontendFile('components/live-screen/break-views/SquadListBreak.jsx');
+    const teamsSrc = readFrontendFile('components/live-screen/break-views/TeamsDashboardBreak.jsx');
+    const summarySrc = readFrontendFile('components/live-screen/break-views/TournamentSummaryBreak.jsx');
+    const overlaySrc = readFrontendFile('components/live-screen/SoldUnsoldOverlay.jsx');
+    const primitivesSrc = readFrontendFile('components/live-screen/BroadcastPrimitives.jsx');
+    const {
+      getAdaptiveNameSizeClass,
+      getAdaptiveBidSizeClass
+    } = await importFrontendModule('components/live-screen/liveStageState.js');
+
+    // Adaptive name sizing steps down cleanly for >20 and >28/30 char names across layouts
+    assert.notEqual(
+      getAdaptiveNameSizeClass('Aarav'),
+      getAdaptiveNameSizeClass('Raghavendra Harshvardhan Singh Rathore')
+    );
+    assert.notEqual(
+      getAdaptiveNameSizeClass('Aarav', 'spotlight'),
+      getAdaptiveNameSizeClass('Raghavendra Harshvardhan Singh Rathore', 'spotlight')
+    );
+    assert.notEqual(
+      getAdaptiveNameSizeClass('Short', 'split'),
+      getAdaptiveNameSizeClass('Raghavendra Harshvardhan Singh Rathore', 'split')
+    );
+
+    // Adaptive bid sizing scales cleanly for 8-digit (1 Cr+) and 9-digit (10 Cr+) amounts
+    const normalVerdictBid = getAdaptiveBidSizeClass(2000000, 'verdict');
+    const croreTenVerdictBid = getAdaptiveBidSizeClass(145000000, 'verdict');
+    assert.notEqual(normalVerdictBid, croreTenVerdictBid);
+    assert.match(overlaySrc, /getAdaptiveBidSizeClass\(liveBid, 'verdict'\)/);
+
+    // Header uses multi-line clamp + Standby scales 16/20-team grids cleanly at <=1280px
+    assert.match(projectorSrc, /line-clamp-2 \$\{modeTheme\.headingText\}/);
+    assert.match(projectorSrc, /xl:grid-cols-7 2xl:grid-cols-10/);
+
+    // SquadListBreak, TeamsDashboardBreak, TournamentSummaryBreak & PlayerAttributePills responsive guards
+    assert.match(squadSrc, /flex flex-col justify-between gap-1/);
+    assert.match(teamsSrc, /col-span-4 flex items-center gap-2 min-w-0/);
+    assert.match(summarySrc, /line-clamp-3 break-words leading-\[1\.15\]/);
+    assert.match(primitivesSrc, /-ml-\[18px\]/);
+  });
 });

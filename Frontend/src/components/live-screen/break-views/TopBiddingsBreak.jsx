@@ -49,9 +49,9 @@ export default function TopBiddingsBreak({
         className={`relative z-10 border-b pb-3 flex flex-wrap items-center justify-between gap-4 shrink-0 ${theme.dividerLine || theme.border}`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-1.5 h-8 rounded-full bg-[#D99B26] shrink-0" />
+          <span className="w-1.5 h-9 rounded-full bg-[#D99B26] shrink-0" />
           <div className="min-w-0">
-            <span className={`block text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.22em] ${theme.accentGoldText}`}>
+            <span className={`block text-xs font-extrabold uppercase tracking-[0.2em] ${theme.accentGoldText}`}>
               Top Biddings Leaderboard
             </span>
             <h1 className={`text-xl sm:text-2xl lg:text-3xl font-black uppercase tracking-tight leading-none ${theme.headingText}`}>
@@ -62,19 +62,19 @@ export default function TopBiddingsBreak({
 
         <div className={`flex items-center gap-5 divide-x shrink-0 ${theme.divider}`}>
           <div>
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>
               Total Sold
             </span>
-            <span className={`text-xl lg:text-2xl font-black tabular-nums ${theme.bidderText}`}>
+            <span className={`text-xl lg:text-2xl 2xl:text-3xl font-black tabular-nums ${theme.bidderText}`}>
               {accurateTotalSold}
             </span>
           </div>
           {accurateAuctionedCount > 0 && accurateTotalSold !== accurateAuctionedCount ? (
             <div className="pl-5">
-              <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
+              <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>
                 Auctioned
               </span>
-              <span className={`text-xl lg:text-2xl font-black tabular-nums ${theme.bidText}`}>
+              <span className={`text-xl lg:text-2xl 2xl:text-3xl font-black tabular-nums ${theme.bidText}`}>
                 {accurateAuctionedCount}
               </span>
             </div>
@@ -88,7 +88,7 @@ export default function TopBiddingsBreak({
       >
         {/* Table Header (Final Bid gets col-span-2 without Status column bloat) */}
         <div
-          className={`grid grid-cols-12 gap-3 px-4 py-2 border-b text-[11px] font-black uppercase tracking-wider shrink-0 ${theme.surfaceElevated} ${theme.border} ${theme.mutedText}`}
+          className={`grid grid-cols-12 gap-3 px-4 lg:px-5 py-2.5 border-b text-xs lg:text-sm font-black uppercase tracking-wider shrink-0 ${theme.surfaceElevated} ${theme.border} ${theme.mutedText}`}
         >
           <div className="col-span-1 text-center">Rank</div>
           <div className="col-span-5">Player</div>
@@ -105,14 +105,14 @@ export default function TopBiddingsBreak({
               return (
                 <div
                   key={`empty-rank-${rankNum}`}
-                  className="grid grid-cols-12 gap-3 items-center px-4 py-1 flex-1 min-h-0 opacity-45"
+                  className="grid grid-cols-12 gap-3 items-center px-4 lg:px-5 py-1 flex-1 min-h-0 opacity-45"
                 >
-                  <div className={`col-span-1 text-center font-bold text-xs tabular-nums ${theme.subtleText || theme.mutedText}`}>
+                  <div className={`col-span-1 text-center font-bold text-sm tabular-nums ${theme.subtleText || theme.mutedText}`}>
                     #{rankNum}
                   </div>
-                  <div className={`col-span-5 text-xs font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
-                  <div className={`col-span-4 text-xs font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
-                  <div className={`col-span-2 text-right text-xs font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
+                  <div className={`col-span-5 text-sm font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
+                  <div className={`col-span-4 text-sm font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
+                  <div className={`col-span-2 text-right text-sm font-semibold ${theme.subtleText || theme.mutedText}`}>—</div>
                 </div>
               );
             }
@@ -131,7 +131,7 @@ export default function TopBiddingsBreak({
             return (
               <div
                 key={player._id || `${meta.name}-${rankNum}`}
-                className={`grid grid-cols-12 gap-3 items-center px-4 py-1 flex-1 min-h-0 ${
+                className={`grid grid-cols-12 gap-3 items-center px-4 lg:px-5 py-1 flex-1 min-h-0 ${
                   idx === 0
                     ? theme.leaderSurface
                     : isTopThree
@@ -139,16 +139,16 @@ export default function TopBiddingsBreak({
                       : theme.tableRowHover
                 }`}
               >
-                <div className="col-span-1 flex items-center justify-center gap-1 tabular-nums">
+                <div className="col-span-1 flex items-center justify-center gap-1.5 tabular-nums">
                   {idx === 0 ? (
-                    <Trophy className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
+                    <Trophy className={`w-4 h-4 2xl:w-5 2xl:h-5 shrink-0 ${theme.accentGoldText}`} />
                   ) : idx === 1 ? (
-                    <Medal className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
+                    <Medal className={`w-4 h-4 2xl:w-5 2xl:h-5 shrink-0 ${theme.accentGoldText}`} />
                   ) : idx === 2 ? (
-                    <Award className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
+                    <Award className={`w-4 h-4 2xl:w-5 2xl:h-5 shrink-0 ${theme.accentGoldText}`} />
                   ) : null}
                   <span
-                    className={`font-black text-xs lg:text-sm ${
+                    className={`font-black text-sm 2xl:text-lg ${
                       isTopThree ? theme.bidderText : theme.mutedText
                     }`}
                   >
@@ -166,35 +166,35 @@ export default function TopBiddingsBreak({
                     fitMode="auto"
                     objectPosition="50% 20%"
                     roundedClass="rounded-lg"
-                    fallbackTextClass="text-[10px]"
-                    className="w-8 h-8 shrink-0"
+                    fallbackTextClass="text-xs"
+                    className="w-8 h-8 lg:w-9 lg:h-9 2xl:w-11 2xl:h-11 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className={`text-xs lg:text-sm font-black truncate ${theme.headingText}`} title={meta.name}>
+                    <p className={`text-sm lg:text-base 2xl:text-xl font-black truncate leading-tight ${theme.headingText}`} title={meta.name}>
                       {meta.name}
                     </p>
-                    <span className={`block text-[10px] lg:text-[11px] font-medium truncate ${theme.mutedText}`}>
+                    <span className={`block text-xs 2xl:text-sm font-semibold truncate leading-tight ${theme.mutedText}`}>
                       {[meta.role, meta.city].filter(Boolean).join(' • ')}
                     </span>
                   </div>
                 </div>
 
-                <div className="col-span-4 flex items-center gap-2 min-w-0">
+                <div className="col-span-4 flex items-center gap-2.5 min-w-0">
                   <TeamCrestBadge
                     logoUrl={teamLogo}
                     teamName={teamName}
                     shortName={teamShort}
                     theme={theme}
                     fallbackMode="crest"
-                    sizeClass="w-6 h-6"
-                    roundedClass="rounded-md"
-                    iconClass="w-3.5 h-3.5"
+                    sizeClass="w-7 h-7 2xl:w-9 2xl:h-9"
+                    roundedClass="rounded-lg"
+                    iconClass="w-4 h-4"
                   />
-                  <span className={`text-xs lg:text-sm font-bold truncate ${theme.headingText}`} title={teamName}>
+                  <span className={`text-sm lg:text-base 2xl:text-xl font-extrabold truncate ${theme.headingText}`} title={teamName}>
                     {teamName || teamShort || '—'}
                   </span>
                   {teamShort && teamName && teamShort !== teamName ? (
-                    <span className={`hidden xl:inline-block px-1.5 py-0.5 rounded border text-[10px] font-black uppercase shrink-0 ${theme.accentNeutralBadge}`}>
+                    <span className={`hidden xl:inline-block px-2 py-0.5 rounded border text-[11px] 2xl:text-xs font-black uppercase shrink-0 ${theme.accentNeutralBadge}`}>
                       {teamShort}
                     </span>
                   ) : null}
@@ -203,7 +203,7 @@ export default function TopBiddingsBreak({
                 <div className="col-span-2 text-right">
                   <CurrencyValue
                     value={player.soldPrice || 0}
-                    className={`text-sm lg:text-base font-black ${idx === 0 ? theme.bidderText : theme.bidText}`}
+                    className={`text-base lg:text-lg 2xl:text-2xl font-black ${idx === 0 ? theme.bidderText : theme.bidText}`}
                   />
                 </div>
               </div>

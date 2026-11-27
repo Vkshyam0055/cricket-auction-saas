@@ -8,7 +8,7 @@ import {
   TeamCrestBadge
 } from '../BroadcastPrimitives';
 import { getPhotoSizeScale } from '../liveScreenConstants';
-import { getInitialsLabel, getPlayerDisplayMeta } from '../liveStageState';
+import { getAdaptiveBidSizeClass, getAdaptiveNameSizeClass, getInitialsLabel, getPlayerDisplayMeta } from '../liveStageState';
 
 const matchesLeadingTeam = (team, leadingTeam) => {
   if (!team || !leadingTeam) return false;
@@ -25,13 +25,13 @@ function ArenaTeamMedallion({ team, isLeading, sideCount, theme }) {
   const shortLabel = team.shortName || getInitialsLabel(team.teamName, 'TM');
   const isDense = sideCount > 5;
   const sizeClass = sideCount <= 3
-    ? 'w-14 h-14 lg:w-16 lg:h-16 xl:w-[4.5rem] xl:h-[4.5rem]'
+    ? 'w-12 h-12 md:w-14 md:h-14 lg:w-16 lg:h-16 xl:w-[4.5rem] xl:h-[4.5rem]'
     : isDense
-      ? 'w-11 h-11 lg:w-12 lg:h-12'
-      : 'w-12 h-12 lg:w-14 lg:h-14';
+      ? 'w-9 h-9 md:w-10 md:h-10 lg:w-12 lg:h-12'
+      : 'w-10 h-10 md:w-12 md:h-12 lg:w-14 lg:h-14';
 
   return (
-    <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
+    <div className="flex flex-col items-center text-center gap-0.5 lg:gap-1.5 min-w-0">
       <div
         className={`relative rounded-full p-1 transition-all ${
           isLeading
@@ -52,7 +52,7 @@ function ArenaTeamMedallion({ team, isLeading, sideCount, theme }) {
         />
         {isLeading ? (
           <span
-            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider whitespace-nowrap shadow-sm ${
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[10px] 2xl:text-[11px] font-black uppercase tracking-wider whitespace-nowrap shadow-sm ${
               theme.accentGoldPillSolid || theme.accentGoldBadge
             }`}
           >
@@ -64,7 +64,7 @@ function ArenaTeamMedallion({ team, isLeading, sideCount, theme }) {
       <div className="min-w-0 leading-tight">
         <span
           className={`block font-black uppercase tracking-wide truncate ${
-            isDense ? 'text-xs lg:text-sm' : 'text-sm lg:text-base'
+            isDense ? 'text-xs lg:text-sm 2xl:text-base' : 'text-sm lg:text-base 2xl:text-lg'
           } ${isLeading ? theme.bidderText : theme.headingText}`}
         >
           {shortLabel}
@@ -72,8 +72,8 @@ function ArenaTeamMedallion({ team, isLeading, sideCount, theme }) {
         <CurrencyValue
           value={team.remainingPurse || 0}
           compact
-          className={`block font-bold ${
-            isDense ? 'text-[11px] lg:text-xs' : 'text-xs lg:text-sm'
+          className={`block font-extrabold ${
+            isDense ? 'text-xs 2xl:text-sm' : 'text-xs lg:text-sm 2xl:text-base'
           } ${isLeading ? theme.accentGoldText : theme.mutedText}`}
         />
       </div>
@@ -119,15 +119,15 @@ export default function SpotlightStageLayout({
   const activeLeader = isAwaitingTeam ? null : leadingTeam;
 
   return (
-    <div className="relative h-full w-full flex flex-col justify-between gap-3 min-h-0 overflow-hidden">
+    <div className="relative h-full w-full flex flex-col justify-between gap-2.5 2xl:gap-3 min-h-0 overflow-hidden">
       <BroadcastCanvasBackdrop variant="beams" showArenaRings theme={theme} />
 
       {/* Circular Round Arena Centerpiece */}
-      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 items-center gap-4 px-2 lg:px-5 pt-1">
+      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 items-center gap-3 lg:gap-4 px-2 lg:px-5 pt-1 overflow-hidden">
         {/* Left Arena Flank: Circular Franchise Medallions */}
-        <div className={`${photoScale.spotlightGrid.left} flex items-center justify-center min-h-0`}>
+        <div className={`md:col-span-4 ${photoScale.spotlightGrid.left} flex items-center justify-center min-h-0`}>
           {leftTeams.length > 0 ? (
-            <div className={`w-full grid gap-3 lg:gap-4 items-center justify-items-center ${flankGridClass}`}>
+            <div className={`w-full grid gap-1.5 lg:gap-3.5 items-center justify-items-center ${flankGridClass}`}>
               {leftTeams.map((team) => (
                 <ArenaTeamMedallion
                   key={team._id || team.teamName}
@@ -142,7 +142,7 @@ export default function SpotlightStageLayout({
         </div>
 
         {/* Center Hero: Circular Player Portrait inside Architectural Ring */}
-        <div className={`${photoScale.spotlightGrid.center} flex flex-col items-center justify-center gap-2 min-h-0`}>
+        <div className={`md:col-span-4 ${photoScale.spotlightGrid.center} flex flex-col items-center justify-center gap-2 min-h-0`}>
           {stageState.isBiddingPausedMidBid ? (
             <BroadcastStatusBadge
               variant="paused"
@@ -167,15 +167,15 @@ export default function SpotlightStageLayout({
               objectPosition="50% 18%"
               roundedClass="rounded-full"
               fallbackTextClass="text-4xl lg:text-6xl"
-              className={`shadow-2xl ${photoScale.arenaCircleClass}`}
+              className={`shadow-2xl max-h-[38vh] lg:max-h-[48vh] ${photoScale.arenaCircleClass}`}
             />
           </div>
         </div>
 
         {/* Right Arena Flank: Circular Franchise Medallions */}
-        <div className={`${photoScale.spotlightGrid.right} flex items-center justify-center min-h-0`}>
+        <div className={`md:col-span-4 ${photoScale.spotlightGrid.right} flex items-center justify-center min-h-0`}>
           {rightTeams.length > 0 ? (
-            <div className={`w-full grid gap-3 lg:gap-4 items-center justify-items-center ${flankGridClass}`}>
+            <div className={`w-full grid gap-1.5 lg:gap-3.5 items-center justify-items-center ${flankGridClass}`}>
               {rightTeams.map((team) => (
                 <ArenaTeamMedallion
                   key={team._id || team.teamName}
@@ -192,28 +192,28 @@ export default function SpotlightStageLayout({
 
       {/* Lower Open-Canvas 3-Part Scoreboard (Generous Right Col Prevents Overlap) */}
       <div
-        className={`relative z-10 shrink-0 border-t pt-3.5 pb-1 px-2 lg:px-5 grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-5 ${theme.dividerLine || theme.border}`}
+        className={`relative z-10 shrink-0 border-t pt-2 lg:pt-3 pb-1 px-2 lg:px-5 grid grid-cols-1 md:grid-cols-12 items-center gap-2 lg:gap-4 2xl:gap-5 ${theme.dividerLine || theme.border}`}
       >
         {/* Left: Open Base Price */}
-        <div className={`lg:col-span-2 min-w-0 text-center lg:text-left lg:border-r lg:pr-4 ${theme.dividerLine || theme.border}`}>
-          <span className={`block text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.2em] ${theme.mutedText}`}>
+        <div className={`md:col-span-2 lg:col-span-2 min-w-0 text-center md:text-left md:border-r md:pr-3 lg:pr-4 ${theme.dividerLine || theme.border}`}>
+          <span className={`block text-xs 2xl:text-sm font-extrabold uppercase tracking-[0.16em] ${theme.mutedText}`}>
             Base Price
           </span>
           {showNumericBasePrice ? (
             <CurrencyValue
               value={meta.basePrice}
-              className={`mt-0.5 text-2xl sm:text-3xl font-black tracking-tight ${theme.headingText}`}
+              className={`mt-0.5 text-lg sm:text-xl lg:text-2xl xl:text-[1.65rem] 2xl:text-3xl font-black tracking-tight whitespace-nowrap ${theme.headingText}`}
             />
           ) : (
-            <span className={`mt-0.5 block text-2xl sm:text-3xl font-black tracking-tight ${theme.headingText}`}>
+            <span className={`mt-0.5 block text-lg sm:text-xl lg:text-2xl xl:text-[1.65rem] 2xl:text-3xl font-black tracking-tight ${theme.headingText}`}>
               Open Start
             </span>
           )}
         </div>
 
         {/* Center: Borderless Player Name + Inline Metadata */}
-        <div className="lg:col-span-4 min-w-0 text-center lg:text-left">
-          <h1 className={`text-3xl sm:text-4xl lg:text-5xl font-black uppercase tracking-tight leading-[1.02] break-words ${theme.headingText}`}>
+        <div className="md:col-span-4 lg:col-span-4 min-w-0 text-center md:text-left">
+          <h1 className={`${getAdaptiveNameSizeClass(meta.name, 'spotlight')} font-black uppercase tracking-tight !leading-[1.12] break-words line-clamp-3 ${theme.headingText}`}>
             {meta.name}
           </h1>
           <PlayerAttributePills
@@ -221,22 +221,22 @@ export default function SpotlightStageLayout({
             theme={theme}
             variant="inline"
             size="md"
-            className="justify-center lg:justify-start mt-1"
+            className="justify-center md:justify-start mt-1.5"
           />
         </div>
 
         {/* Right: Generous Bid & Box-Free Leading Team Section */}
-        <div className={`lg:col-span-6 min-w-0 lg:border-l lg:pl-5 flex flex-col sm:flex-row items-center justify-between gap-4 lg:gap-6 ${theme.dividerLine || theme.border}`}>
-          <div className={`${isAwaitingTeam ? 'flex-1 text-center lg:text-right' : 'shrink-0'}`}>
-            <span className={`block text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.2em] ${theme.mutedText}`}>
+        <div className={`md:col-span-6 lg:col-span-6 min-w-0 md:border-l md:pl-3 lg:pl-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 lg:gap-3 2xl:gap-5 overflow-hidden ${theme.dividerLine || theme.border}`}>
+          <div className={`${isAwaitingTeam ? 'flex-1 text-center md:text-right' : 'shrink-0'}`}>
+            <span className={`block text-xs 2xl:text-sm font-extrabold uppercase tracking-[0.16em] ${theme.mutedText}`}>
               {bidLabel}
             </span>
             <CurrencyValue
               value={liveBid}
               animateOnChange
-              className={`mt-0.5 text-4xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-none ${theme.bidText}`}
+              className={`mt-0.5 ${getAdaptiveBidSizeClass(liveBid, 'spotlight')} font-black tracking-tight !leading-[1.06] whitespace-nowrap ${theme.bidText}`}
             />
-            <div className={`mt-1.5 h-1 w-20 rounded-full bg-[#10B981] ${isAwaitingTeam ? 'mx-auto lg:ml-auto lg:mr-0' : ''}`} />
+            <div className={`mt-2.5 h-1 w-20 rounded-full bg-[#10B981] ${isAwaitingTeam ? 'mx-auto md:ml-auto md:mr-0' : ''}`} />
           </div>
 
           <LeadingTeamPanel
@@ -245,7 +245,7 @@ export default function SpotlightStageLayout({
             theme={theme}
             compact
             emptyLabel="Open for Opening Bid"
-            className="w-full sm:flex-1 min-w-0"
+            className="w-full sm:flex-1 min-w-0 overflow-hidden"
           />
         </div>
       </div>

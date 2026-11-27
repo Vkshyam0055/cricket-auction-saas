@@ -16,6 +16,7 @@ const LiveAuctionStage = ({
   liveTeam = '',
   isAwaitingTeam = false,
   biddingActive = false,
+  biddingPaused = false,
   playerStatus = 'bidding',
   isOperatorOnline = true,
   layout = 'classic',
@@ -38,6 +39,7 @@ const LiveAuctionStage = ({
     liveTeam,
     isAwaitingTeam,
     biddingActive,
+    biddingPaused,
     playerStatus,
     isOperatorOnline
   });

@@ -58,9 +58,9 @@ export default function TeamsDashboardBreak({
         } ${theme.dividerLine || theme.border}`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-1.5 h-8 rounded-full bg-[#10B981] shrink-0" />
+          <span className="w-1.5 h-9 rounded-full bg-[#10B981] shrink-0" />
           <div className="min-w-0">
-            <span className={`block text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.22em] ${theme.accentGoldText}`}>
+            <span className={`block text-xs font-extrabold uppercase tracking-[0.2em] ${theme.accentGoldText}`}>
               Franchise Standings
             </span>
             <h1 className={`text-xl sm:text-2xl lg:text-3xl font-black uppercase tracking-tight leading-none ${theme.headingText}`}>
@@ -71,20 +71,20 @@ export default function TeamsDashboardBreak({
 
         <div className={`flex flex-wrap items-center gap-4 lg:gap-6 divide-x shrink-0 ${theme.divider}`}>
           <div className="pl-0">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Teams</span>
-            <span className={`text-base lg:text-xl font-black tabular-nums ${theme.headingText}`}>{teamList.length}</span>
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Teams</span>
+            <span className={`text-lg lg:text-xl 2xl:text-2xl font-black tabular-nums ${theme.headingText}`}>{teamList.length}</span>
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Total Purse</span>
-            <CurrencyValue value={leagueTotalPurse} compact className={`text-base lg:text-xl font-black ${theme.headingText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Total Purse</span>
+            <CurrencyValue value={leagueTotalPurse} compact className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.headingText}`} />
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Total Spent</span>
-            <CurrencyValue value={leagueTotalSpent} compact className={`text-base lg:text-xl font-black ${theme.bidderText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Total Spent</span>
+            <CurrencyValue value={leagueTotalSpent} compact className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.bidderText}`} />
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Remaining</span>
-            <CurrencyValue value={leagueTotalRemaining} compact className={`text-base lg:text-xl font-black ${theme.bidText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Remaining</span>
+            <CurrencyValue value={leagueTotalRemaining} compact className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.bidText}`} />
           </div>
         </div>
       </div>
@@ -96,17 +96,19 @@ export default function TeamsDashboardBreak({
         {enrichedTeams.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-center">
             <Shield className={`w-10 h-10 ${theme.subtleText || theme.mutedText}`} />
-            <p className={`text-sm lg:text-base font-bold ${theme.mutedText}`}>
+            <p className={`text-base lg:text-lg font-bold ${theme.mutedText}`}>
               Participating franchises will appear here once registered.
             </p>
           </div>
         ) : (
           <>
             <div
-              className={`grid grid-cols-12 gap-2 items-center border-b shrink-0 ${density.headerPaddingClass} ${density.headerTextClass} ${theme.surfaceElevated} ${theme.border}`}
+              className={`grid grid-cols-12 gap-2 items-center border-b shrink-0 ${density.headerPaddingClass} ${density.headerTextClass} ${theme.surfaceElevated} ${theme.border} ${theme.mutedText}`}
             >
-              <div className="col-span-1 text-center">#</div>
-              <div className="col-span-3">Franchise</div>
+              <div className="col-span-4 flex items-center gap-2 min-w-0">
+                <span className="w-6 text-center shrink-0">#</span>
+                <span>Franchise</span>
+              </div>
               <div className="col-span-2 text-center">Squad</div>
               <div className="col-span-2 text-right">Purse Spent</div>
               <div className="col-span-2 text-right">Remaining Purse</div>
@@ -123,11 +125,10 @@ export default function TeamsDashboardBreak({
                     key={team._id || team.teamName || idx}
                     className={`flex-1 min-h-0 grid grid-cols-12 gap-2 items-center ${density.rowPaddingClass} ${theme.tableRowHover}`}
                   >
-                    <div className={`col-span-1 text-center font-black tabular-nums ${density.secondaryTextClass} ${theme.mutedText}`}>
-                      {idx + 1}
-                    </div>
-
-                    <div className="col-span-3 flex items-center gap-2.5 min-w-0">
+                    <div className="col-span-4 flex items-center gap-2 min-w-0">
+                      <span className={`w-6 text-center font-black tabular-nums shrink-0 ${density.secondaryTextClass} ${theme.mutedText}`}>
+                        {idx + 1}
+                      </span>
                       <TeamCrestBadge
                         logoUrl={team.logoUrl || team.logo}
                         teamName={team.teamName}
@@ -138,7 +139,7 @@ export default function TeamsDashboardBreak({
                         roundedClass="rounded-lg"
                         iconClass="w-3.5 h-3.5"
                       />
-                      <div className="min-w-0 flex items-center gap-2 flex-1">
+                      <div className="min-w-0 flex items-center gap-1.5 flex-1">
                         <span className={`truncate ${density.primaryTextClass} ${theme.headingText}`} title={team.teamName}>
                           {team.teamName}
                         </span>
@@ -160,7 +161,7 @@ export default function TeamsDashboardBreak({
                       </span>
                     </div>
 
-                    <div className={`col-span-2 text-right ${density.valueTextClass} ${theme.mutedText}`}>
+                    <div className={`col-span-2 text-right ${density.valueTextClass} ${theme.bodyText || theme.mutedText}`}>
                       <CurrencyValue value={spent} />
                     </div>
 

@@ -102,11 +102,11 @@ export default function SquadListBreak({
           />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.22em] ${theme.accentGoldText}`}>
+              <span className={`text-xs font-extrabold uppercase tracking-[0.2em] ${theme.accentGoldText}`}>
                 Franchise Squad
               </span>
               {currentTeamObj.shortName ? (
-                <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border ${theme.accentNeutralBadge}`}>
+                <span className={`px-2 py-0.5 rounded text-xs font-black uppercase border ${theme.accentNeutralBadge}`}>
                   {currentTeamObj.shortName}
                 </span>
               ) : null}
@@ -115,7 +115,7 @@ export default function SquadListBreak({
               {activeTeamName}
             </h1>
             {orderedRoleTags.length > 0 ? (
-              <div className={`mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs font-bold tabular-nums ${theme.mutedText}`}>
+              <div className={`mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs lg:text-sm font-bold tabular-nums ${theme.mutedText}`}>
                 {orderedRoleTags.map((tag, idx) => (
                   <span key={tag.label} className="inline-flex items-center gap-1.5">
                     {idx > 0 ? <span className={theme.subtleText}>|</span> : null}
@@ -129,21 +129,21 @@ export default function SquadListBreak({
 
         <div className={`flex flex-wrap items-center gap-4 lg:gap-6 divide-x shrink-0 ${theme.divider}`}>
           <div>
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Purse Left</span>
-            <CurrencyValue value={remainingPurse} className={`text-base lg:text-xl font-black ${theme.bidText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Purse Left</span>
+            <CurrencyValue value={remainingPurse} className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.bidText}`} />
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Spent</span>
-            <CurrencyValue value={totalTeamSpent} className={`text-base lg:text-xl font-black ${theme.bidderText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Spent</span>
+            <CurrencyValue value={totalTeamSpent} className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.bidderText}`} />
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Max Bid</span>
-            <CurrencyValue value={maxBid} className={`text-base lg:text-xl font-black ${theme.headingText}`} />
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Max Bid</span>
+            <CurrencyValue value={maxBid} className={`text-lg lg:text-xl 2xl:text-2xl font-black ${theme.headingText}`} />
           </div>
           <div className="pl-4 lg:pl-6">
-            <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>Squad</span>
-            <span className={`text-base lg:text-xl font-black tabular-nums ${theme.headingText}`}>
-              {boughtCount} <span className={`text-xs font-bold ${theme.mutedText}`}>/ {minSquad} min</span>
+            <span className={`block text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>Squad</span>
+            <span className={`text-lg lg:text-xl 2xl:text-2xl font-black tabular-nums ${theme.headingText}`}>
+              {boughtCount} <span className={`text-xs lg:text-sm font-bold ${theme.mutedText}`}>/ {minSquad} min</span>
             </span>
           </div>
         </div>
@@ -161,14 +161,14 @@ export default function SquadListBreak({
               Acquired Roster ({boughtCount})
             </span>
           </div>
-          <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
+          <span className={`text-xs font-semibold ${theme.mutedText}`}>
             Includes pre-assigned Icon players tagged with ICON
           </span>
         </div>
 
         {boughtCount === 0 ? (
           <div className="flex-1 flex items-center justify-center p-8 text-center">
-            <p className={`text-sm lg:text-base font-bold ${theme.mutedText}`}>
+            <p className={`text-base lg:text-lg font-bold ${theme.mutedText}`}>
               No players have been acquired by {activeTeamName} yet.
             </p>
           </div>
@@ -181,58 +181,122 @@ export default function SquadListBreak({
               return (
                 <div
                   key={player._id || `${meta.name}-${idx}`}
-                  className={`min-h-0 rounded-xl border flex items-center justify-between gap-2.5 min-w-0 ${density.rowPaddingClass} ${
+                  className={`min-h-0 rounded-xl border min-w-0 overflow-hidden ${density.rowPaddingClass} ${
+                    boughtCount >= 14
+                      ? 'flex flex-col justify-between gap-1'
+                      : 'flex items-center justify-between gap-2'
+                  } ${
                     iconFlag
                       ? theme.leaderSurface
                       : `${theme.surfaceElevated} ${theme.border}`
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className={`w-5 text-center font-black tabular-nums shrink-0 ${density.secondaryTextClass} ${theme.mutedText}`}>
-                      {idx + 1}
-                    </span>
+                  {boughtCount >= 14 ? (
+                    <>
+                      <div className="flex items-center gap-1.5 min-w-0 w-full">
+                        <span className={`min-w-[1.05rem] text-center font-black tabular-nums shrink-0 ${density.secondaryTextClass} ${theme.mutedText}`}>
+                          {idx + 1}
+                        </span>
 
-                    <BroadcastPlayerPhoto
-                      src={meta.photoUrl}
-                      name={meta.name}
-                      alt={meta.name}
-                      theme={theme}
-                      compact
-                      fitMode="auto"
-                      objectPosition="50% 20%"
-                      roundedClass="rounded-lg"
-                      fallbackTextClass="text-[11px]"
-                      className={`shrink-0 ${density.avatarSizeClass}`}
-                    />
+                        <BroadcastPlayerPhoto
+                          src={meta.photoUrl}
+                          name={meta.name}
+                          alt={meta.name}
+                          theme={theme}
+                          compact
+                          fitMode="auto"
+                          objectPosition="50% 20%"
+                          roundedClass="rounded-lg"
+                          fallbackTextClass="text-xs"
+                          className={`shrink-0 ${density.avatarSizeClass}`}
+                        />
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`truncate ${density.primaryTextClass} ${iconFlag ? theme.bidderText : theme.headingText}`}
+                        <p
+                          className={`flex-1 min-w-0 line-clamp-2 break-words leading-[1.15] ${density.primaryTextClass} ${
+                            iconFlag ? theme.bidderText : theme.headingText
+                          }`}
                           title={meta.name}
                         >
                           {meta.name}
-                        </span>
-                        {iconFlag ? (
-                          <span
-                            className={`inline-flex items-center gap-0.5 rounded border uppercase shrink-0 ${density.badgeClass} ${theme.accentGoldBadge}`}
-                          >
-                            <Star className="w-2.5 h-2.5 fill-current" />
-                            <span>ICON</span>
-                          </span>
-                        ) : null}
+                        </p>
                       </div>
-                      <span className={`block truncate ${density.secondaryTextClass} ${theme.mutedText}`}>
-                        {[meta.role, meta.category].filter(Boolean).join(' • ')}
-                      </span>
-                    </div>
-                  </div>
 
-                  <CurrencyValue
-                    value={player.soldPrice || 0}
-                    compact={boughtCount > 18}
-                    className={`shrink-0 ${density.valueTextClass} ${theme.bidText}`}
-                  />
+                      <div className="flex items-end justify-between gap-2 min-w-0 w-full pt-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                          {iconFlag ? (
+                            <span
+                              className={`inline-flex items-center gap-0.5 rounded border uppercase shrink-0 ${density.badgeClass} ${theme.accentGoldBadge}`}
+                            >
+                              <Star className="w-2.5 h-2.5 fill-current" />
+                              <span>ICON</span>
+                            </span>
+                          ) : null}
+                          <span
+                            className={`line-clamp-2 break-words leading-[1.15] ${
+                              boughtCount > 18 ? 'text-[10.5px] xl:text-[11px] 2xl:text-xs font-semibold' : density.secondaryTextClass
+                            } ${theme.mutedText}`}
+                          >
+                            {[meta.role, meta.category].filter((v) => v && v !== 'Icon').join(' • ')}
+                          </span>
+                        </div>
+
+                        <CurrencyValue
+                          value={player.soldPrice || 0}
+                          compact={boughtCount > 18}
+                          className={`shrink-0 whitespace-nowrap pl-1 ${density.valueTextClass} ${theme.bidText}`}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                        <span className={`min-w-[1.15rem] text-center font-black tabular-nums shrink-0 ${density.secondaryTextClass} ${theme.mutedText}`}>
+                          {idx + 1}
+                        </span>
+
+                        <BroadcastPlayerPhoto
+                          src={meta.photoUrl}
+                          name={meta.name}
+                          alt={meta.name}
+                          theme={theme}
+                          compact
+                          fitMode="auto"
+                          objectPosition="50% 20%"
+                          roundedClass="rounded-lg"
+                          fallbackTextClass="text-xs"
+                          className={`shrink-0 ${density.avatarSizeClass}`}
+                        />
+
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                          <p
+                            className={`line-clamp-2 break-words ${density.primaryTextClass} ${iconFlag ? theme.bidderText : theme.headingText}`}
+                            title={meta.name}
+                          >
+                            {meta.name}
+                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+                            {iconFlag ? (
+                              <span
+                                className={`inline-flex items-center gap-0.5 rounded border uppercase shrink-0 ${density.badgeClass} ${theme.accentGoldBadge}`}
+                              >
+                                <Star className="w-2.5 h-2.5 fill-current" />
+                                <span>ICON</span>
+                              </span>
+                            ) : null}
+                            <span className={`line-clamp-2 break-words leading-snug ${density.secondaryTextClass} ${theme.mutedText}`}>
+                              {[meta.role, meta.category].filter((v) => v && v !== 'Icon').join(' • ')}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <CurrencyValue
+                        value={player.soldPrice || 0}
+                        compact={boughtCount > 18}
+                        className={`shrink-0 whitespace-nowrap pl-1 ${density.valueTextClass} ${theme.bidText}`}
+                      />
+                    </>
+                  )}
                 </div>
               );
             })}

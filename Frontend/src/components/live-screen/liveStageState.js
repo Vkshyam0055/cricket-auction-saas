@@ -76,12 +76,39 @@ export const deriveLiveStageState = ({
   liveTeam = '',
   isAwaitingTeam = false,
   biddingActive = false,
+  biddingPaused = false,
   playerStatus = 'bidding',
   isOperatorOnline = true
 } = {}) => {
   const normalizedStatus = String(playerStatus || 'bidding').trim().toLowerCase();
+  const hasPlayer = Boolean(currentPlayer && normalizedStatus !== 'idle');
+  const basePrice = hasPlayer ? Math.max(0, Number(currentPlayer.basePrice || 0) || 0) : 0;
+  const numericBid = hasPlayer ? Math.max(0, Number(liveBid || 0) || 0) : 0;
+  const hasAwaiting = hasPlayer && Boolean(isAwaitingTeam);
+  const trimmedTeam = hasPlayer ? String(liveTeam || '').trim() : '';
+  const hasClaimedTeam = Boolean(hasPlayer && !hasAwaiting && trimmedTeam && normalizedStatus !== 'unsold');
+  const hasBidActivity = Boolean(hasPlayer && (hasClaimedTeam || hasAwaiting || numericBid > basePrice));
 
-  if (!currentPlayer || normalizedStatus === 'idle') {
+  if (!isOperatorOnline) {
+    return {
+      stagePhase: 'idle',
+      normalizedStatus: hasPlayer ? normalizedStatus : 'idle',
+      basePrice,
+      numericBid,
+      hasClaimedTeam,
+      hasBidActivity,
+      isIntroStage: false,
+      isBiddingPausedMidBid: false,
+      isOrganizerPausedPreBid: false,
+      isOperatorOffline: true,
+      standbyReason: 'offline',
+      shouldShowLeadingTeam: false,
+      shouldShowStandby: true,
+      suppressResultOverlay: true
+    };
+  }
+
+  if (!hasPlayer) {
     return {
       stagePhase: 'idle',
       normalizedStatus: 'idle',
@@ -91,26 +118,28 @@ export const deriveLiveStageState = ({
       hasBidActivity: false,
       isIntroStage: false,
       isBiddingPausedMidBid: false,
+      isOrganizerPausedPreBid: false,
+      isOperatorOffline: false,
+      standbyReason: 'idle',
       shouldShowLeadingTeam: false,
       shouldShowStandby: true,
       suppressResultOverlay: true
     };
   }
 
-  const basePrice = Math.max(0, Number(currentPlayer.basePrice || 0) || 0);
-  const numericBid = Math.max(0, Number(liveBid || 0) || 0);
-  const hasAwaiting = Boolean(isAwaitingTeam);
-  const trimmedTeam = String(liveTeam || '').trim();
-  const hasClaimedTeam = Boolean(!hasAwaiting && trimmedTeam && normalizedStatus !== 'unsold');
-  const hasBidActivity = Boolean(hasClaimedTeam || hasAwaiting || numericBid > basePrice);
   const isActiveFlag = Boolean(biddingActive);
-  const operatorOfflineStandby = Boolean(
-    !isOperatorOnline && (normalizedStatus !== 'bidding' || !hasBidActivity)
+  const isExplicitPause = Boolean(biddingPaused);
+
+  const isOrganizerPausedPreBid = Boolean(
+    normalizedStatus === 'bidding' &&
+    !isActiveFlag &&
+    !hasBidActivity &&
+    isExplicitPause
   );
 
-  if (operatorOfflineStandby) {
+  if (isOrganizerPausedPreBid) {
     return {
-      stagePhase: 'idle',
+      stagePhase: 'paused-standby',
       normalizedStatus,
       basePrice,
       numericBid,
@@ -118,6 +147,9 @@ export const deriveLiveStageState = ({
       hasBidActivity,
       isIntroStage: false,
       isBiddingPausedMidBid: false,
+      isOrganizerPausedPreBid: true,
+      isOperatorOffline: false,
+      standbyReason: 'paused',
       shouldShowLeadingTeam: false,
       shouldShowStandby: true,
       suppressResultOverlay: true
@@ -162,6 +194,9 @@ export const deriveLiveStageState = ({
     hasBidActivity,
     isIntroStage,
     isBiddingPausedMidBid,
+    isOrganizerPausedPreBid: false,
+    isOperatorOffline: false,
+    standbyReason: null,
     shouldShowLeadingTeam,
     shouldShowStandby: false,
     suppressResultOverlay: false
@@ -263,6 +298,24 @@ export const getTopAuctionBiddings = (players = [], limit = 10) => {
 export const getHighestAuctionBid = (players = []) =>
   getTopAuctionBiddings(players, 1)[0] || null;
 
+export const getAuctionedAveragePrice = ({ soldPlayers = [], players = [], summary = {} } = {}) => {
+  const soldList = Array.isArray(soldPlayers) ? soldPlayers : [];
+  const allPlayers = Array.isArray(players) ? players : [];
+  const hasRawPlayers = soldList.length > 0 || allPlayers.length > 0;
+
+  if (hasRawPlayers) {
+    const rawSource = soldList.length > 0 ? soldList : allPlayers;
+    const auctionedPlayers = getAuctionedSoldPlayers(rawSource);
+    if (auctionedPlayers.length === 0) {
+      return 0;
+    }
+    const total = auctionedPlayers.reduce((sum, p) => sum + (Number(p?.soldPrice || 0) || 0), 0);
+    return Math.round(total / auctionedPlayers.length);
+  }
+
+  return Math.max(0, Math.round(Number(summary?.avgPlayerPrice || 0) || 0));
+};
+
 export const getAccurateSoldCount = ({ summary = null, soldPlayers = [], players = [] } = {}) => {
   const summaryCount = summary?.soldPlayers;
   if (summaryCount !== undefined && summaryCount !== null && Number.isFinite(Number(summaryCount))) {
@@ -300,14 +353,14 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
         tier: 'comfortable',
         itemCount: count,
         rowPaddingClass: 'px-4 py-2',
-        headerPaddingClass: 'px-4 py-2',
+        headerPaddingClass: 'px-4 py-2.5',
         rowGapClass: 'gap-1.5',
-        primaryTextClass: 'text-sm lg:text-base font-bold',
-        secondaryTextClass: 'text-xs lg:text-sm font-medium',
-        valueTextClass: 'text-sm lg:text-base font-black tabular-nums',
-        headerTextClass: 'text-[11px] font-black uppercase tracking-wider',
-        avatarSizeClass: 'w-8 h-8 lg:w-9 lg:h-9',
-        badgeClass: 'px-2.5 py-0.5 text-xs font-bold leading-none'
+        primaryTextClass: 'text-base lg:text-lg 2xl:text-xl font-black',
+        secondaryTextClass: 'text-sm lg:text-base font-semibold',
+        valueTextClass: 'text-base lg:text-lg 2xl:text-xl font-black tabular-nums',
+        headerTextClass: 'text-xs lg:text-sm font-black uppercase tracking-wider',
+        avatarSizeClass: 'w-8 h-8 lg:w-9 lg:h-9 2xl:w-10 2xl:h-10',
+        badgeClass: 'px-3 py-1 text-xs lg:text-sm font-extrabold leading-none'
       };
     }
     if (count <= 12) {
@@ -317,12 +370,12 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
         rowPaddingClass: 'px-3.5 py-1',
         headerPaddingClass: 'px-3.5 py-1.5',
         rowGapClass: 'gap-1',
-        primaryTextClass: 'text-xs lg:text-sm font-bold leading-tight',
-        secondaryTextClass: 'text-[11px] lg:text-xs font-medium leading-tight',
-        valueTextClass: 'text-xs lg:text-sm font-black tabular-nums leading-tight',
-        headerTextClass: 'text-[10px] font-black uppercase tracking-wider',
-        avatarSizeClass: 'w-6 h-6 lg:w-7 lg:h-7',
-        badgeClass: 'px-2 py-0.5 text-[11px] font-bold leading-none'
+        primaryTextClass: 'text-sm lg:text-base 2xl:text-lg font-extrabold leading-tight',
+        secondaryTextClass: 'text-xs lg:text-sm font-semibold leading-tight',
+        valueTextClass: 'text-sm lg:text-base 2xl:text-lg font-black tabular-nums leading-tight',
+        headerTextClass: 'text-xs font-black uppercase tracking-wider',
+        avatarSizeClass: 'w-7 h-7 2xl:w-8 2xl:h-8',
+        badgeClass: 'px-2.5 py-0.5 text-xs font-bold leading-none'
       };
     }
     if (count <= 16) {
@@ -330,14 +383,14 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
         tier: 'compact',
         itemCount: count,
         rowPaddingClass: 'px-3 py-0.5',
-        headerPaddingClass: 'px-3 py-1',
+        headerPaddingClass: 'px-3 py-1.5',
         rowGapClass: 'gap-0.5',
-        primaryTextClass: 'text-xs lg:text-sm font-bold leading-tight',
-        secondaryTextClass: 'text-[11px] font-medium leading-tight',
-        valueTextClass: 'text-xs lg:text-sm font-black tabular-nums leading-tight',
-        headerTextClass: 'text-[10px] font-black uppercase tracking-wider',
-        avatarSizeClass: 'w-5 h-5 lg:w-6 lg:h-6',
-        badgeClass: 'px-1.5 py-0.5 text-[10px] font-bold leading-none'
+        primaryTextClass: 'text-sm 2xl:text-base font-extrabold leading-tight',
+        secondaryTextClass: 'text-xs 2xl:text-sm font-semibold leading-tight',
+        valueTextClass: 'text-sm 2xl:text-base font-black tabular-nums leading-tight',
+        headerTextClass: 'text-[11px] xl:text-xs font-black uppercase tracking-wider',
+        avatarSizeClass: 'w-6 h-6 2xl:w-7 2xl:h-7',
+        badgeClass: 'px-2 py-0.5 text-[11px] 2xl:text-xs font-bold leading-none'
       };
     }
     return {
@@ -346,12 +399,12 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
       rowPaddingClass: 'px-2.5 py-0',
       headerPaddingClass: 'px-2.5 py-1',
       rowGapClass: 'gap-0',
-      primaryTextClass: 'text-[11px] font-bold leading-none',
-      secondaryTextClass: 'text-[10px] font-medium leading-none',
-      valueTextClass: 'text-[11px] font-black tabular-nums leading-none',
-      headerTextClass: 'text-[9px] font-black uppercase tracking-wider',
-      avatarSizeClass: 'w-4 h-4 lg:w-5 lg:h-5',
-      badgeClass: 'px-1.5 py-0 text-[9px] font-bold leading-none'
+      primaryTextClass: 'text-xs 2xl:text-sm font-extrabold leading-tight',
+      secondaryTextClass: 'text-[11px] 2xl:text-xs font-semibold leading-tight',
+      valueTextClass: 'text-xs 2xl:text-sm font-black tabular-nums leading-tight',
+      headerTextClass: 'text-[11px] font-black uppercase tracking-wider',
+      avatarSizeClass: 'w-5 h-5 2xl:w-6 2xl:h-6',
+      badgeClass: 'px-2 py-0 text-[11px] font-bold leading-none'
     };
   }
 
@@ -360,16 +413,16 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
     return {
       tier: 'comfortable',
       itemCount: count,
-      gridColsClass: 'grid-cols-1 lg:grid-cols-2',
+      gridColsClass: 'grid-cols-1 md:grid-cols-2',
       rowPaddingClass: 'px-4 py-3',
-      headerPaddingClass: 'px-4 py-2',
+      headerPaddingClass: 'px-4 py-2.5',
       rowGapClass: 'gap-2.5',
-      primaryTextClass: 'text-base lg:text-lg font-black',
-      secondaryTextClass: 'text-xs lg:text-sm font-semibold',
-      valueTextClass: 'text-base lg:text-xl font-black tabular-nums',
-      headerTextClass: 'text-xs font-black uppercase tracking-wider',
+      primaryTextClass: 'text-base lg:text-lg 2xl:text-xl font-black leading-tight',
+      secondaryTextClass: 'text-xs lg:text-sm 2xl:text-base font-semibold',
+      valueTextClass: 'text-base lg:text-xl 2xl:text-2xl font-black tabular-nums',
+      headerTextClass: 'text-xs lg:text-sm font-black uppercase tracking-wider',
       avatarSizeClass: 'w-11 h-11 lg:w-12 lg:h-12',
-      badgeClass: 'px-2 py-0.5 text-[10px] font-black'
+      badgeClass: 'px-2 py-0.5 text-[11px] font-black'
     };
   }
   if (count <= 13) {
@@ -380,12 +433,12 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
       rowPaddingClass: 'px-3.5 py-2.5',
       headerPaddingClass: 'px-3.5 py-2',
       rowGapClass: 'gap-2',
-      primaryTextClass: 'text-sm lg:text-base font-bold',
-      secondaryTextClass: 'text-xs font-medium',
-      valueTextClass: 'text-sm lg:text-base font-black tabular-nums',
-      headerTextClass: 'text-[11px] font-black uppercase tracking-wider',
+      primaryTextClass: 'text-sm lg:text-base 2xl:text-lg font-extrabold leading-tight',
+      secondaryTextClass: 'text-xs 2xl:text-sm font-semibold',
+      valueTextClass: 'text-sm lg:text-base 2xl:text-lg font-black tabular-nums',
+      headerTextClass: 'text-xs font-black uppercase tracking-wider',
       avatarSizeClass: 'w-9 h-9 lg:w-10 lg:h-10',
-      badgeClass: 'px-1.5 py-0.5 text-[10px] font-bold'
+      badgeClass: 'px-2 py-0.5 text-[10px] font-bold'
     };
   }
   if (count <= 18) {
@@ -394,28 +447,111 @@ export const computeSingleSectionDensity = (itemCount = 0, viewType = 'squad-lis
       itemCount: count,
       gridColsClass: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
       rowPaddingClass: 'px-3 py-2',
-      headerPaddingClass: 'px-3 py-1.5',
+      headerPaddingClass: 'px-3 py-2',
       rowGapClass: 'gap-1.5',
-      primaryTextClass: 'text-xs lg:text-sm font-bold leading-tight',
-      secondaryTextClass: 'text-[11px] font-medium leading-tight',
-      valueTextClass: 'text-xs lg:text-sm font-black tabular-nums leading-tight',
-      headerTextClass: 'text-[10px] font-black uppercase tracking-wider',
-      avatarSizeClass: 'w-8 h-8',
-      badgeClass: 'px-1.5 py-0 text-[9px] font-bold'
+      primaryTextClass: 'text-sm 2xl:text-base font-extrabold leading-tight',
+      secondaryTextClass: 'text-xs font-semibold leading-tight',
+      valueTextClass: 'text-sm 2xl:text-base font-black tabular-nums leading-tight',
+      headerTextClass: 'text-xs font-black uppercase tracking-wider',
+      avatarSizeClass: 'w-8 h-8 2xl:w-9 2xl:h-9',
+      badgeClass: 'px-1.5 py-0.5 text-[10px] font-bold'
     };
   }
   return {
     tier: 'dense',
     itemCount: count,
-    gridColsClass: 'grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+    gridColsClass: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
     rowPaddingClass: 'px-2.5 py-1.5',
-    headerPaddingClass: 'px-3 py-1.5',
+    headerPaddingClass: 'px-3.5 py-2',
     rowGapClass: 'gap-1.5',
-    primaryTextClass: 'text-xs font-bold leading-tight',
-    secondaryTextClass: 'text-[10px] font-medium leading-tight',
-    valueTextClass: 'text-xs font-black tabular-nums leading-tight',
-    headerTextClass: 'text-[10px] font-black uppercase tracking-wider',
-    avatarSizeClass: 'w-7 h-7',
-    badgeClass: 'px-1 py-0 text-[9px] font-bold'
+    primaryTextClass: 'text-xs 2xl:text-sm font-extrabold leading-snug',
+    secondaryTextClass: 'text-[11px] 2xl:text-xs font-semibold leading-tight',
+    valueTextClass: 'text-xs 2xl:text-sm font-black tabular-nums leading-tight',
+    headerTextClass: 'text-xs font-black uppercase tracking-wider',
+    avatarSizeClass: 'w-7 h-7 2xl:w-9 2xl:h-9',
+    badgeClass: 'px-1.5 py-0.5 text-[10px] font-black leading-none'
   };
+};
+
+/**
+ * Adaptive typography tiers for ultra-long player or team names across Stage 1,
+ * Stage 2, Verdict overlay, and Leading Team panels so 30-45 character names
+ * remain readable without clipping or ellipsis truncation.
+ */
+export const getAdaptiveNameSizeClass = (name = '', variant = 'stage', options = {}) => {
+  const len = String(name || '').trim().length;
+
+  if (variant === 'split') {
+    if (len > 28) return 'text-xl sm:text-2xl lg:text-[1.85rem] xl:text-[2.1rem] 2xl:text-[2.75rem]';
+    if (len > 20) return 'text-xl sm:text-2xl lg:text-3xl xl:text-[2.35rem] 2xl:text-[3.1rem]';
+    return 'text-2xl sm:text-3xl lg:text-4xl xl:text-[2.65rem] 2xl:text-[3.5rem]';
+  }
+
+  if (variant === 'spotlight') {
+    if (len > 28) return 'text-base sm:text-lg lg:text-[1.4rem] xl:text-[1.6rem] 2xl:text-[2.15rem]';
+    if (len > 20) return 'text-lg sm:text-xl lg:text-[1.65rem] xl:text-[1.85rem] 2xl:text-[2.4rem]';
+    return 'text-xl sm:text-2xl lg:text-[2rem] 2xl:text-[2.65rem]';
+  }
+
+  if (variant === 'verdict') {
+    if (len > 28) return 'text-2xl sm:text-3xl lg:text-4xl xl:text-[2.85rem]';
+    if (len > 20) return 'text-2xl sm:text-3xl lg:text-[2.65rem] xl:text-5xl';
+    return 'text-3xl sm:text-4xl lg:text-5xl xl:text-6xl';
+  }
+
+  if (variant === 'leadingTeam') {
+    const compact = Boolean(options?.compact);
+    if (len > 24) {
+      return compact
+        ? 'text-xs sm:text-sm lg:text-[15px] xl:text-base 2xl:text-xl'
+        : 'text-base sm:text-lg lg:text-xl 2xl:text-2xl';
+    }
+    return compact
+      ? 'text-sm sm:text-base lg:text-lg xl:text-xl 2xl:text-2xl'
+      : 'text-lg sm:text-xl lg:text-2xl 2xl:text-3xl';
+  }
+
+  // 'stage' (Classic, Broadcast, Player Intro)
+  if (len > 30) return 'text-2xl sm:text-3xl lg:text-[2.65rem] xl:text-[3.1rem] 2xl:text-[4rem]';
+  if (len > 20) return 'text-3xl sm:text-4xl lg:text-5xl xl:text-[3.6rem] 2xl:text-[4.5rem]';
+  return 'text-4xl sm:text-5xl lg:text-6xl xl:text-[4.25rem] 2xl:text-[5.25rem]';
+};
+
+/**
+ * Adaptive typography tiers for Crore+ / 9-digit rupee strings so huge hammer
+ * or live auction bids never overflow narrow viewports or verdict panels.
+ */
+export const getAdaptiveBidSizeClass = (value = 0, variant = 'classic') => {
+  const numeric = Number(value || 0);
+  const isNineDigits = numeric >= 100000000;
+  const isEightDigits = numeric >= 10000000;
+
+  if (variant === 'split') {
+    if (isNineDigits) return 'text-3xl sm:text-4xl lg:text-[2.85rem] xl:text-[3.85rem] 2xl:text-[5rem]';
+    if (isEightDigits) return 'text-4xl sm:text-5xl lg:text-[3.35rem] xl:text-[4.25rem] 2xl:text-[5.6rem]';
+    return 'text-5xl sm:text-6xl xl:text-[4.75rem] 2xl:text-[6.25rem]';
+  }
+
+  if (variant === 'spotlight') {
+    if (isNineDigits) return 'text-2xl sm:text-[1.65rem] lg:text-[2rem] xl:text-[2.35rem] 2xl:text-[3rem]';
+    if (isEightDigits) return 'text-2xl sm:text-3xl lg:text-[2.2rem] xl:text-[2.5rem] 2xl:text-[3.2rem]';
+    return 'text-3xl lg:text-[2.5rem] 2xl:text-[3.35rem]';
+  }
+
+  if (variant === 'broadcast') {
+    if (isNineDigits) return 'text-3xl sm:text-4xl lg:text-[2.55rem] xl:text-[3.1rem] 2xl:text-[3.85rem]';
+    if (isEightDigits) return 'text-3xl sm:text-4xl lg:text-[2.85rem] xl:text-[3.3rem] 2xl:text-[4.1rem]';
+    return 'text-4xl sm:text-5xl xl:text-[3.5rem] 2xl:text-[4.25rem]';
+  }
+
+  if (variant === 'verdict') {
+    if (isNineDigits) return 'text-2xl sm:text-3xl lg:text-[2.35rem] xl:text-[2.85rem]';
+    if (isEightDigits) return 'text-3xl sm:text-4xl lg:text-[2.85rem] xl:text-5xl';
+    return 'text-4xl sm:text-5xl lg:text-6xl';
+  }
+
+  // 'classic'
+  if (isNineDigits) return 'text-4xl sm:text-5xl lg:text-[3.25rem] xl:text-[3.85rem] 2xl:text-[4.75rem]';
+  if (isEightDigits) return 'text-4xl sm:text-5xl lg:text-[3.6rem] xl:text-[4.15rem] 2xl:text-[5.15rem]';
+  return 'text-5xl sm:text-6xl xl:text-[4.5rem] 2xl:text-[5.5rem]';
 };

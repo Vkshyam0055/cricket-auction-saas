@@ -8,7 +8,7 @@ import {
   PlayerAttributePills
 } from '../BroadcastPrimitives';
 import { getPhotoSizeScale } from '../liveScreenConstants';
-import { getPlayerDisplayMeta } from '../liveStageState';
+import { getAdaptiveBidSizeClass, getAdaptiveNameSizeClass, getPlayerDisplayMeta } from '../liveStageState';
 
 /**
  * 2. SPLIT: Open 50/50 High-Visibility Arena (Zero Box Clutter).
@@ -35,10 +35,10 @@ export default function SplitStageLayout({
 
   return (
     <div className="relative h-full w-full flex flex-col justify-between gap-2.5 min-h-0 overflow-hidden">
-      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch px-1 lg:px-3 pt-1">
+      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-6 items-stretch px-1 lg:px-3 pt-1 pb-2 overflow-hidden">
         {/* Left Stage: Tall Edge-to-Edge Portrait + Smooth Scrim Overlay (Zero Detached Footer Box) */}
         <div
-          className={`${photoScale.splitGrid.photo} relative min-h-0 rounded-2xl overflow-hidden shadow-xl`}
+          className={`md:col-span-6 ${photoScale.splitGrid.photo} relative min-h-0 max-h-[42vh] md:max-h-full rounded-2xl overflow-hidden shadow-sm`}
         >
           <BroadcastPlayerPhoto
             src={meta.photoUrl}
@@ -53,10 +53,10 @@ export default function SplitStageLayout({
           />
 
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 pt-20 pb-5 px-5 lg:px-7 flex flex-col gap-1.5"
+            className="pointer-events-none absolute inset-x-0 bottom-0 pt-20 pb-3.5 px-5 2xl:px-7 flex flex-col gap-1.5"
             style={{ background: theme.photoScrim }}
           >
-            <h1 className={`text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black uppercase tracking-tight leading-[1.02] break-words ${theme.headingText}`}>
+            <h1 className={`${getAdaptiveNameSizeClass(meta.name, 'split')} font-black uppercase tracking-tight !leading-[1.12] break-words line-clamp-3 ${theme.headingText}`}>
               {meta.name}
             </h1>
             <PlayerAttributePills
@@ -69,22 +69,22 @@ export default function SplitStageLayout({
         </div>
 
         {/* Right Stage: Open Grid Geometric Canvas (Zero Boxed Bid Monolith) */}
-        <div className={`${photoScale.splitGrid.info} relative min-h-0 flex flex-col justify-between px-4 sm:px-6 lg:px-8 py-2 lg:py-3 overflow-hidden`}>
+        <div className={`md:col-span-6 ${photoScale.splitGrid.info} relative min-h-0 flex flex-col justify-between px-4 sm:px-6 lg:px-8 py-2 lg:py-3 overflow-hidden`}>
           <BroadcastCanvasBackdrop variant="grid" theme={theme} />
 
           {/* Open Base Price Hairline */}
-          <div className={`relative z-10 pb-3 border-b flex items-center justify-between gap-4 shrink-0 ${theme.dividerLine || theme.border}`}>
+          <div className={`relative z-10 pb-2.5 lg:pb-3 border-b flex items-center justify-between gap-4 shrink-0 ${theme.dividerLine || theme.border}`}>
             <div>
-              <span className={`block text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.2em] ${theme.mutedText}`}>
+              <span className={`block text-xs 2xl:text-sm font-extrabold uppercase tracking-[0.18em] ${theme.mutedText}`}>
                 Opening Base Price
               </span>
               {showNumericBasePrice ? (
                 <CurrencyValue
                   value={meta.basePrice}
-                  className={`mt-0.5 text-2xl sm:text-3xl font-black tracking-tight ${theme.headingText}`}
+                  className={`mt-0.5 text-2xl sm:text-3xl 2xl:text-4xl font-black tracking-tight ${theme.headingText}`}
                 />
               ) : (
-                <span className={`mt-0.5 block text-2xl sm:text-3xl font-black tracking-tight ${theme.headingText}`}>
+                <span className={`mt-0.5 block text-2xl sm:text-3xl 2xl:text-4xl font-black tracking-tight ${theme.headingText}`}>
                   Open Start
                 </span>
               )}
@@ -100,20 +100,20 @@ export default function SplitStageLayout({
           </div>
 
           {/* Box-Free Central Bid Valuation directly on Grid Canvas */}
-          <div className="relative z-10 my-auto py-4 flex flex-col items-center justify-center text-center">
-            <span className={`text-xs lg:text-sm font-extrabold uppercase tracking-[0.22em] ${theme.mutedText}`}>
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center py-2">
+            <span className={`text-xs sm:text-sm 2xl:text-base font-extrabold uppercase tracking-[0.2em] ${theme.mutedText}`}>
               {bidHeading}
             </span>
             <CurrencyValue
               value={liveBid}
               animateOnChange
-              className={`mt-2 text-6xl sm:text-7xl lg:text-8xl xl:text-[6.25rem] font-black tracking-tight leading-none ${theme.bidText}`}
+              className={`mt-2 ${getAdaptiveBidSizeClass(liveBid, 'split')} font-black tracking-tight !leading-[1.06] whitespace-nowrap ${theme.bidText}`}
             />
-            <div className="mt-4 h-1.5 w-28 rounded-full bg-[#10B981]" />
+            <div className="mt-3.5 h-1.5 w-28 rounded-full bg-[#10B981]" />
           </div>
 
           {/* Box-Free Leading Franchise Attribution */}
-          <div className={`relative z-10 pt-3.5 border-t shrink-0 ${theme.dividerLine || theme.border}`}>
+          <div className={`relative z-10 pt-3 border-t shrink-0 ${theme.dividerLine || theme.border}`}>
             <LeadingTeamPanel
               leadingTeam={leadingTeam}
               isAwaitingTeam={isAwaitingTeam}

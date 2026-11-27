@@ -17,6 +17,7 @@ import {
   formatBroadcastRupees
 } from './liveScreenConstants';
 import {
+  getAdaptiveNameSizeClass,
   getInitialsLabel,
   getPlayerDisplayMeta,
   isPlaceholderPhotoUrl
@@ -181,7 +182,7 @@ export function BroadcastPlayerPhoto({
 
   return (
     <div
-      className={`relative overflow-hidden border flex items-center justify-center ${roundedClass} ${theme.surfaceMat || theme.surfaceRecessed || theme.panel} ${theme.border || ''} ${className}`}
+      className={`relative min-h-0 overflow-hidden border flex items-center justify-center ${roundedClass} ${theme.surfaceMat || theme.surfaceRecessed || theme.panel} ${theme.border || ''} ${className}`}
     >
       {showImage ? (
         <img
@@ -189,7 +190,7 @@ export function BroadcastPlayerPhoto({
           alt={alt || name || 'Player'}
           onLoad={handleLoad}
           onError={handleError}
-          className={`w-full h-full ${
+          className={`max-w-full max-h-full w-full h-full ${
             resolvedFit === 'contain' ? `object-contain ${compact ? 'p-0.5' : (isCircular ? 'p-3' : 'p-2')}` : 'object-cover'
           } ${imgClassName}`}
           style={resolvedFit === 'cover' ? { objectPosition } : undefined}
@@ -209,8 +210,8 @@ export function BroadcastPlayerPhoto({
               {initials}
             </span>
           </div>
-          <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest ${theme.subtleText || theme.mutedText}`}>
-            <User className="w-3.5 h-3.5" />
+          <span className={`inline-flex items-center gap-1.5 text-xs lg:text-sm font-bold uppercase tracking-widest ${theme.subtleText || theme.mutedText}`}>
+            <User className="w-4 h-4" />
             <span>No Photo</span>
           </span>
         </div>
@@ -343,54 +344,58 @@ export function LeadingTeamPanel({
     );
   }
 
+  const teamNameSizeClass = getAdaptiveNameSizeClass(leadingTeam.fullName, 'leadingTeam', { compact });
+
   return (
     <div
-      className={`flex items-center justify-between gap-4 min-w-0 border-l-4 border-[#D99B26] pl-3.5 lg:pl-4 py-0.5 ${className}`}
+      className={`flex items-center justify-between gap-2 lg:gap-3 2xl:gap-4 min-w-0 border-l-4 border-[#D99B26] pl-2.5 lg:pl-3.5 py-0.5 ${className}`}
     >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2 lg:gap-3 min-w-0 flex-1 overflow-hidden">
         <TeamCrestBadge
           logoUrl={leadingTeam.logoUrl}
           teamName={leadingTeam.fullName}
           shortName={leadingTeam.shortName}
           theme={theme}
           fallbackMode="icon"
-          sizeClass={compact ? 'w-10 h-10 lg:w-11 lg:h-11' : 'w-12 h-12 lg:w-14 lg:h-14'}
+          sizeClass={compact ? 'hidden lg:flex w-10 h-10 xl:w-11 xl:h-11 2xl:w-12 2xl:h-12' : 'w-11 h-11 lg:w-14 lg:h-14 2xl:w-16 2xl:h-16'}
           roundedClass="rounded-xl"
-          iconClass={compact ? 'w-5 h-5' : 'w-6 h-6'}
+          iconClass={compact ? 'w-4 h-4 lg:w-5 lg:h-5' : 'w-6 h-6'}
         />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 whitespace-nowrap">
-            <span className={`text-[10px] lg:text-[11px] font-extrabold uppercase tracking-[0.18em] ${theme.mutedText}`}>
-              Leading Franchise
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+            <span className={`text-[10px] xl:text-[11px] 2xl:text-xs font-extrabold uppercase tracking-wider truncate ${theme.mutedText}`}>
+              Leading
             </span>
             {leadingTeam.shortName ? (
-              <span className={`text-[10px] font-black uppercase tracking-wider ${theme.accentGoldText || theme.bidderText}`}>
+              <span className={`text-[10px] xl:text-[11px] 2xl:text-xs font-black uppercase tracking-wider shrink-0 ${theme.accentGoldText || theme.bidderText}`}>
                 • {leadingTeam.shortName}
               </span>
             ) : null}
           </div>
-          <p className={`font-black leading-tight break-words line-clamp-2 ${compact ? 'text-base lg:text-xl' : 'text-lg lg:text-2xl'} ${theme.bidderText}`}>
+          <p
+            className={`font-black !leading-[1.15] line-clamp-2 break-words ${teamNameSizeClass} ${theme.bidderText}`}
+          >
             {leadingTeam.fullName}
           </p>
         </div>
       </div>
 
       {(leadingTeam.remainingPurse !== null || leadingTeam.squadCount !== null) ? (
-        <div className={`shrink-0 text-right border-l pl-3.5 lg:pl-5 space-y-0.5 whitespace-nowrap ${theme.dividerLine || theme.border || ''}`}>
+        <div className={`shrink-0 text-right border-l pl-2 lg:pl-3.5 2xl:pl-5 space-y-0.5 whitespace-nowrap ${theme.dividerLine || theme.border || ''}`}>
           {leadingTeam.remainingPurse !== null ? (
             <div>
-              <span className={`block text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
+              <span className={`block text-[10px] xl:text-[11px] 2xl:text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>
                 Purse Left
               </span>
               <CurrencyValue
                 value={leadingTeam.remainingPurse}
                 compact
-                className={`text-sm lg:text-base font-black ${theme.accentEmeraldText || theme.bidText}`}
+                className={`text-sm sm:text-base lg:text-lg 2xl:text-xl font-black ${theme.accentEmeraldText || theme.bidText}`}
               />
             </div>
           ) : null}
           {leadingTeam.squadCount !== null ? (
-            <div className={`text-[11px] font-bold tabular-nums ${theme.mutedText}`}>
+            <div className={`text-[11px] lg:text-xs 2xl:text-sm font-bold tabular-nums ${theme.bodyText || theme.mutedText}`}>
               Squad {leadingTeam.squadCount}/{leadingTeam.minSquad}
             </div>
           ) : null}
@@ -411,12 +416,12 @@ const isTeamLeadingMatch = (team, leadingTeam) => {
   return false;
 };
 
-const MAX_SINGLE_ROW_TEAMS = 7;
+const MAX_SINGLE_ROW_TEAMS = 6;
 
 /**
  * Crisp single-line bottom broadcast purse ticker.
  * Never wraps onto multiple rows; pins any active leading team in gold and
- * cleanly cycles remaining franchises across single-row horizontal windows when > 7 teams.
+ * cleanly cycles remaining franchises across single-row horizontal windows when > 6 teams.
  */
 export function BottomTeamsPurseStrip({
   teams = [],
@@ -467,14 +472,14 @@ export function BottomTeamsPurseStrip({
 
   return (
     <div
-      className={`rounded-xl border px-3 py-1.5 flex items-center flex-nowrap gap-3 min-w-0 shrink-0 overflow-hidden ${theme.surface} ${theme.border} ${className}`}
+      className={`rounded-xl border px-3 lg:px-4 py-1.5 flex items-center flex-nowrap gap-2.5 lg:gap-3 min-w-0 shrink-0 overflow-hidden ${theme.surface} ${theme.border} ${className}`}
     >
       <div className={`hidden sm:flex items-center gap-2 border-r pr-3 shrink-0 whitespace-nowrap ${theme.dividerLine || theme.border}`}>
-        <span className={`text-[11px] font-black uppercase tracking-[0.2em] ${theme.accentGoldText || theme.mutedText}`}>
+        <span className={`text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] ${theme.accentGoldText || theme.mutedText}`}>
           Purses
         </span>
         {totalPages > 1 ? (
-          <span className={`text-[10px] font-bold tabular-nums ${theme.subtleText || theme.mutedText}`}>
+          <span className={`text-xs font-extrabold tabular-nums ${theme.subtleText || theme.mutedText}`}>
             {safePage + 1}/{totalPages}
           </span>
         ) : null}
@@ -494,30 +499,31 @@ export function BottomTeamsPurseStrip({
           return (
             <div
               key={team._id || team.teamName}
-              className={`px-2.5 py-1 flex items-center justify-between gap-2 min-w-0 transition-colors ${
+              className={`px-1.5 xl:px-2.5 py-1 flex items-center justify-between gap-1.5 xl:gap-2 min-w-0 overflow-hidden transition-colors ${
                 isLeading ? 'border-b-2 border-[#D99B26]' : ''
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 flex-1 overflow-hidden">
                 <TeamCrestBadge
                   logoUrl={team.logoUrl || team.logo}
                   teamName={team.teamName}
                   shortName={shortLabel}
                   theme={theme}
                   fallbackMode="icon"
-                  sizeClass="w-6 h-6"
+                  sizeClass="w-6 h-6 2xl:w-7 2xl:h-7"
                   roundedClass="rounded-md"
                   iconClass="w-3.5 h-3.5"
+                  className="hidden xl:flex"
                 />
                 <div className="min-w-0 leading-tight">
                   <span
-                    className={`block font-black uppercase truncate text-xs lg:text-sm leading-tight ${
+                    className={`block font-black uppercase truncate text-xs xl:text-sm 2xl:text-base leading-tight ${
                       isLeading ? theme.bidderText : theme.headingText
                     }`}
                   >
                     {shortLabel}
                   </span>
-                  <span className={`block text-[10px] font-bold tabular-nums leading-none ${theme.mutedText}`}>
+                  <span className={`block text-[11px] 2xl:text-xs font-bold tabular-nums leading-tight ${theme.mutedText}`}>
                     {boughtCount}/{minSquad}
                   </span>
                 </div>
@@ -526,7 +532,7 @@ export function BottomTeamsPurseStrip({
               <CurrencyValue
                 value={team.remainingPurse || 0}
                 compact
-                className={`font-black shrink-0 text-xs lg:text-sm leading-none ${
+                className={`font-black shrink-0 text-xs xl:text-sm 2xl:text-base leading-none ${
                   isLeading ? theme.bidderText : theme.bidText
                 }`}
               />
@@ -542,6 +548,7 @@ const STATUS_ICON_MAP = {
   live: Radio,
   standby: Clock,
   paused: PauseCircle,
+  offline: WifiOff,
   break: Clock,
   sold: CheckCircle2,
   unsold: XCircle,
@@ -559,7 +566,7 @@ export function BroadcastStatusBadge({
   const Icon = STATUS_ICON_MAP[variant] || Radio;
 
   let toneClass = theme.accentNeutralBadge || theme.panel;
-  if (variant === 'live') {
+  if (variant === 'live' || variant === 'offline') {
     toneClass = theme.accentRoseBadge || theme.strongPanel;
   } else if (variant === 'sold') {
     toneClass = theme.accentEmeraldBadge || theme.strongPanel;
@@ -571,12 +578,12 @@ export function BroadcastStatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-extrabold uppercase tracking-wider shrink-0 ${toneClass} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs lg:text-sm font-black uppercase tracking-wider shrink-0 ${toneClass} ${className}`}
     >
       {pulseDot ? (
         <span className={`w-2 h-2 rounded-full animate-pulse shrink-0 ${theme.liveDot || 'bg-rose-500'}`} />
       ) : (
-        <Icon className="w-3.5 h-3.5 shrink-0" />
+        <Icon className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
       )}
       <span>{label}</span>
     </span>
@@ -596,7 +603,10 @@ export function PlayerAttributePills({
   className = ''
 }) {
   const meta = getPlayerDisplayMeta(player);
-  const textSize = size === 'lg' ? 'text-base sm:text-lg lg:text-2xl' : 'text-sm sm:text-base lg:text-lg';
+  const textSize =
+    size === 'lg'
+      ? 'text-sm sm:text-base lg:text-lg xl:text-xl 2xl:text-[1.45rem]'
+      : 'text-xs sm:text-sm lg:text-base xl:text-[1.05rem] 2xl:text-lg';
   const iconSize = size === 'lg' ? 'w-4 h-4 lg:w-5 lg:h-5' : 'w-3.5 h-3.5 lg:w-4 lg:h-4';
 
   const segments = [];
@@ -606,38 +616,50 @@ export function PlayerAttributePills({
   if (showCity && meta.city) segments.push({ key: 'city', text: meta.city, emphasis: false });
 
   if (variant === 'inline') {
+    const showIconPrefix = Boolean(showIcon && meta.isIcon);
+    const isCenteredMobile = className.includes('justify-center');
+    const outerClipClass = isCenteredMobile ? 'max-w-full md:overflow-hidden' : 'max-w-full overflow-hidden';
+    const innerFlexClass = isCenteredMobile
+      ? `flex flex-wrap items-center gap-y-1 gap-x-2.5 md:gap-x-0 md:-ml-[18px] font-bold ${textSize} ${className}`
+      : `flex flex-wrap items-center gap-y-1 -ml-[18px] font-bold ${textSize} ${className}`;
+    const firstItemPadClass = isCenteredMobile ? 'md:pl-[18px]' : 'pl-[18px]';
+    const sepClass = isCenteredMobile
+      ? `hidden md:inline-block w-[18px] text-center font-light select-none shrink-0 ${theme.subtleText || theme.mutedText}`
+      : `inline-block w-[18px] text-center font-light select-none shrink-0 ${theme.subtleText || theme.mutedText}`;
+
     return (
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-bold ${textSize} ${className}`}>
-        {showIcon && meta.isIcon ? (
-          <>
-            <span className={`inline-flex items-center gap-1.5 font-black uppercase tracking-wider ${theme.accentGoldText || theme.bidderText}`}>
+      <div className={outerClipClass}>
+        <div className={innerFlexClass}>
+          {showIconPrefix ? (
+            <div className={`inline-flex items-center gap-1.5 ${firstItemPadClass} font-black uppercase tracking-wider ${theme.accentGoldText || theme.bidderText}`}>
               <Star className={`${iconSize} fill-current shrink-0`} />
               <span>ICON</span>
-            </span>
-            {segments.length > 0 ? (
-              <span aria-hidden="true" className={`font-light select-none ${theme.subtleText || theme.mutedText}`}>
-                |
-              </span>
-            ) : null}
-          </>
-        ) : null}
+            </div>
+          ) : null}
 
-        {segments.map((seg, idx) => (
-          <div key={seg.key} className="inline-flex items-center gap-x-3">
-            {idx > 0 ? (
-              <span aria-hidden="true" className={`font-light select-none ${theme.subtleText || theme.mutedText}`}>
-                |
-              </span>
-            ) : null}
-            <span
-              className={`${seg.tabular ? 'tabular-nums' : ''} ${
-                seg.emphasis ? (theme.headingText || theme.bodyText) : theme.mutedText
-              }`}
-            >
-              {seg.text}
-            </span>
-          </div>
-        ))}
+          {segments.map((seg, idx) => {
+            const isFirst = !showIconPrefix && idx === 0;
+            return (
+              <div
+                key={seg.key}
+                className={`inline-flex items-center ${isFirst ? firstItemPadClass : ''}`}
+              >
+                {!isFirst ? (
+                  <span aria-hidden="true" className={sepClass}>
+                    |
+                  </span>
+                ) : null}
+                <span
+                  className={`${seg.tabular ? 'tabular-nums' : ''} ${
+                    seg.emphasis ? (theme.headingText || theme.bodyText) : (theme.bodyText || theme.mutedText)
+                  }`}
+                >
+                  {seg.text}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }
@@ -645,7 +667,7 @@ export function PlayerAttributePills({
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-bold ${textSize} ${className}`}>
       {segments.map((seg) => (
-        <span key={seg.key} className={theme.mutedText}>
+        <span key={seg.key} className={theme.bodyText || theme.mutedText}>
           {seg.text}
         </span>
       ))}

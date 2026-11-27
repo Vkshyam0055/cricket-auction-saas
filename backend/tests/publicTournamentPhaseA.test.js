@@ -27,7 +27,7 @@ const {
 } = require('../services/publicTournamentService');
 const { publicHubIpLimiter } = require('../utils/rateLimiter');
 const { getJwtSecret } = require('../utils/sessionAuth');
-const { setBiddingActive, clearBiddingState } = require('../utils/biddingState');
+const { setBiddingActive, registerOperatorSocket, clearBiddingState } = require('../utils/biddingState');
 
 if (!process.env.JWT_SECRET) {
   process.env.JWT_SECRET = 'test_jwt_secret_phase_a_public_live';
@@ -829,5 +829,53 @@ describe('Phase A: Public Tournament Privacy, Service, Cache & API Suite', () =>
     assert.equal(snap.topBiddings[0].soldPrice, 11000);
     assert.equal(snap.topBiddings[0].name, 'Player 10');
     assertNoForbiddenKeys(snap, 'breakSnapshot');
+  });
+
+  test('11. Public hub response includes biddingPaused hydration and isolates per-tournament pause/operator state under same organizer', async () => {
+    mockState.tournaments.push({
+      _id: siblingTournamentId,
+      name: 'Sibling Premier League',
+      logoUrl: '',
+      tournamentPoster: '',
+      venue: 'Mumbai',
+      teamBudget: 100000,
+      minPlayersPerTeam: 2,
+      organizer: organizerId,
+      isPublicLiveEnabled: true,
+      liveScreenConfig: {
+        displayMode: 'night',
+        layout: 'classic',
+        photoSize: 'medium',
+        screenView: 'live',
+        breakView: 'teams-dashboard',
+        selectedSquadTeam: '',
+        version: 1,
+        updatedAtMs: 1
+      }
+    });
+    mockState.tournamentCount = 2;
+
+    registerOperatorSocket(organizerId, 'op_sock_primary', tournamentId);
+    setBiddingActive(organizerId, false, { paused: true, tournamentId });
+    invalidatePublicTournamentCache(tournamentId);
+    invalidatePublicTournamentCache(siblingTournamentId);
+
+    const [primaryRes, siblingRes] = await Promise.all([
+      fetch(`${baseUrl}/api/public/tournaments/${tournamentId}/hub`),
+      fetch(`${baseUrl}/api/public/tournaments/${siblingTournamentId}/hub`)
+    ]);
+    assert.equal(primaryRes.status, 200);
+    assert.equal(siblingRes.status, 200);
+
+    const primaryBody = await primaryRes.json();
+    const siblingBody = await siblingRes.json();
+
+    assert.equal(primaryBody.data.auctionState.biddingActive, false);
+    assert.equal(primaryBody.data.auctionState.biddingPaused, true);
+    assert.equal(primaryBody.data.auctionState.isOperatorOnline, true);
+
+    assert.equal(siblingBody.data.auctionState.biddingActive, false);
+    assert.equal(siblingBody.data.auctionState.biddingPaused, false);
+    assert.equal(siblingBody.data.auctionState.isOperatorOnline, false);
   });
 });

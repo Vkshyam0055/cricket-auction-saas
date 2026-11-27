@@ -16,6 +16,7 @@ import {
 import { getDisplayTheme } from '../liveScreenConstants';
 import {
   getAccurateSoldCount,
+  getAuctionedAveragePrice,
   getAuctionedSoldPlayers,
   getHighestAuctionBid,
   getPlayerDisplayMeta,
@@ -79,14 +80,7 @@ export default function TournamentSummaryBreak({
   const completedPercent = totalPool > 0
     ? Math.min(100, Math.round(((accurateSold + unsoldCount) / totalPool) * 100))
     : 0;
-  const avgPrice = Number(
-    summary?.avgPlayerPrice ||
-    (auctionedPlayers.length > 0
-      ? Math.round(
-          auctionedPlayers.reduce((sum, p) => sum + Number(p?.soldPrice || 0), 0) / auctionedPlayers.length
-        )
-      : 0)
-  );
+  const avgPrice = getAuctionedAveragePrice({ soldPlayers, players, summary });
 
   const teamSpending = teamList.map((team) => {
     const idStr = team?._id ? String(team._id) : '';
@@ -151,15 +145,15 @@ export default function TournamentSummaryBreak({
               className={`rounded-2xl border px-3.5 py-2 flex flex-col justify-between ${theme.surface} ${theme.border}`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[10px] font-extrabold uppercase tracking-widest ${theme.mutedText}`}>
+                <span className={`text-[11px] 2xl:text-xs font-extrabold uppercase tracking-wider ${theme.mutedText}`}>
                   {item.label}
                 </span>
-                <KpiIcon className={`w-3.5 h-3.5 shrink-0 ${theme.accentGoldText}`} />
+                <KpiIcon className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
               </div>
-              <div className={`mt-0.5 text-xl lg:text-2xl font-black tabular-nums leading-tight ${item.tone}`}>
+              <div className={`mt-0.5 text-xl lg:text-2xl 2xl:text-3xl font-black tabular-nums leading-tight ${item.tone}`}>
                 {item.isCurrency ? <CurrencyValue value={item.value} /> : <span>{item.value}</span>}
               </div>
-              <span className={`text-[10px] font-semibold ${theme.subtleText || theme.mutedText}`}>
+              <span className={`text-[11px] 2xl:text-xs font-semibold ${theme.subtleText || theme.mutedText}`}>
                 {item.sub}
               </span>
             </div>
@@ -168,11 +162,11 @@ export default function TournamentSummaryBreak({
       </div>
 
       {/* Row 2: Highest Auction Bid + Top Spending Franchise + League Budget & Progress */}
-      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
+      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2">
         {/* Highest Auction Bid (Strictly Non-Icon) */}
-        <div className={`lg:col-span-5 rounded-2xl border p-3 lg:p-3.5 flex flex-col justify-between min-h-0 ${theme.surface} ${theme.borderStrong || theme.border}`}>
+        <div className={`md:col-span-5 rounded-2xl border p-3 lg:p-4 flex flex-col justify-between min-h-0 overflow-hidden ${theme.surface} ${theme.borderStrong || theme.border}`}>
           <div className="flex items-center justify-between gap-2 shrink-0">
-            <span className={`text-[10px] lg:text-[11px] font-black uppercase tracking-[0.2em] ${theme.accentGoldText}`}>
+            <span className={`text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] ${theme.accentGoldText}`}>
               Highest Auction Bid
             </span>
             <Trophy className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
@@ -191,13 +185,13 @@ export default function TournamentSummaryBreak({
                   objectPosition="50% 20%"
                   roundedClass="rounded-xl"
                   fallbackTextClass="text-lg"
-                  className="w-14 h-14 lg:w-16 lg:h-16 shrink-0"
+                  className="w-12 h-12 lg:w-16 lg:h-16 2xl:w-20 2xl:h-20 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <h2 className={`text-lg lg:text-2xl font-black uppercase tracking-tight truncate ${theme.headingText}`}>
+                  <h2 className={`text-base lg:text-2xl 2xl:text-[1.7rem] font-black uppercase tracking-tight leading-tight line-clamp-2 ${theme.headingText}`}>
                     {highestMeta.name}
                   </h2>
-                  <p className={`text-xs lg:text-sm font-semibold mt-0.5 truncate ${theme.mutedText}`}>
+                  <p className={`text-xs lg:text-sm 2xl:text-base font-semibold mt-0.5 truncate ${theme.mutedText}`}>
                     {[highestMeta.role, highestMeta.category, highestMeta.city].filter(Boolean).join(' • ')}
                   </p>
                 </div>
@@ -206,7 +200,7 @@ export default function TournamentSummaryBreak({
               <div className={`border-t pt-2.5 flex items-center justify-between gap-3 ${theme.dividerLine || theme.border}`}>
                 <CurrencyValue
                   value={highestAuctionPlayer.soldPrice || 0}
-                  className={`text-2xl lg:text-3xl font-black leading-none ${theme.bidText}`}
+                  className={`text-xl lg:text-3xl 2xl:text-4xl font-black leading-none ${theme.bidText}`}
                 />
                 <div className="flex items-center gap-2 min-w-0">
                   <TeamCrestBadge
@@ -215,89 +209,89 @@ export default function TournamentSummaryBreak({
                     shortName={highestTeamShort}
                     theme={theme}
                     fallbackMode="crest"
-                    sizeClass="w-7 h-7"
+                    sizeClass="w-7 h-7 2xl:w-8 2xl:h-8"
                     roundedClass="rounded-lg"
                     iconClass="w-3.5 h-3.5"
                   />
-                  <span className={`text-xs lg:text-sm font-black truncate ${theme.bidderText}`}>
+                  <span className={`text-xs lg:text-sm 2xl:text-base font-black leading-tight line-clamp-2 ${theme.bidderText}`}>
                     {highestTeamFull || highestTeamShort}
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <div className={`flex-1 flex items-center justify-center text-xs lg:text-sm font-bold ${theme.mutedText}`}>
+            <div className={`flex-1 flex items-center justify-center text-sm font-bold ${theme.mutedText}`}>
               No auctioned players sold yet.
             </div>
           )}
         </div>
 
         {/* Top Spending Franchise */}
-        <div className={`lg:col-span-4 rounded-2xl border p-3 lg:p-3.5 flex flex-col justify-between min-h-0 ${theme.surface} ${theme.border}`}>
+        <div className={`md:col-span-4 rounded-2xl border p-3 lg:p-4 flex flex-col justify-between min-h-0 overflow-hidden ${theme.surface} ${theme.border}`}>
           <div className="flex items-center justify-between gap-2 shrink-0">
-            <span className={`text-[10px] lg:text-[11px] font-black uppercase tracking-[0.2em] ${theme.accentGoldText}`}>
+            <span className={`text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] ${theme.accentGoldText}`}>
               Top Spending Franchise
             </span>
             <Award className={`w-4 h-4 shrink-0 ${theme.accentGoldText}`} />
           </div>
 
           {topSpender && topSpenderName ? (
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-evenly text-center gap-1.5 py-0.5">
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-evenly text-center gap-1 py-0.5">
               <TeamCrestBadge
                 logoUrl={topSpenderLogo}
                 teamName={topSpenderName}
                 shortName={topSpenderShort}
                 theme={theme}
                 fallbackMode="crest"
-                sizeClass="w-10 h-10 lg:w-12 lg:h-12"
+                sizeClass="w-10 h-10 lg:w-12 lg:h-12 2xl:w-14 2xl:h-14"
                 roundedClass="rounded-xl"
                 iconClass="w-5 h-5"
               />
               <div className="min-w-0 max-w-full">
-                <h2 className={`text-lg lg:text-xl font-black uppercase truncate leading-tight ${theme.headingText}`}>
+                <h2 className={`text-sm sm:text-base lg:text-xl 2xl:text-2xl font-black uppercase line-clamp-2 leading-tight ${theme.headingText}`}>
                   {topSpenderName}
                 </h2>
-                <span className={`text-xs font-bold tabular-nums leading-tight ${theme.mutedText}`}>
+                <span className={`text-xs lg:text-sm font-bold tabular-nums leading-tight ${theme.mutedText}`}>
                   {topSpender.playersCount || 0} Players Acquired
                 </span>
               </div>
               <div className={`border-t pt-2 w-full flex flex-col items-center ${theme.dividerLine || theme.border}`}>
                 <CurrencyValue
                   value={topSpender.spent || 0}
-                  className={`text-xl lg:text-2xl xl:text-3xl font-black leading-none ${theme.bidText}`}
+                  className={`text-xl lg:text-2xl 2xl:text-3xl font-black leading-none ${theme.bidText}`}
                 />
-                <span className={`mt-1 text-[10px] font-bold uppercase tracking-wider leading-none ${theme.mutedText}`}>
+                <span className={`mt-1 text-xs font-bold uppercase tracking-wider leading-none ${theme.mutedText}`}>
                   Total Spent
                 </span>
               </div>
             </div>
           ) : (
-            <div className={`flex-1 flex items-center justify-center text-xs lg:text-sm font-bold ${theme.mutedText}`}>
+            <div className={`flex-1 flex items-center justify-center text-sm font-bold ${theme.mutedText}`}>
               No franchise spend recorded yet.
             </div>
           )}
         </div>
 
         {/* League Budget Utilization & Pool Progress */}
-        <div className={`lg:col-span-3 rounded-2xl border p-3 lg:p-3.5 flex flex-col justify-between min-h-0 ${theme.surface} ${theme.border}`}>
-          <span className={`text-[10px] lg:text-[11px] font-black uppercase tracking-[0.2em] shrink-0 ${theme.accentEmeraldText}`}>
+        <div className={`md:col-span-3 rounded-2xl border p-3 lg:p-4 flex flex-col justify-between min-h-0 overflow-hidden ${theme.surface} ${theme.border}`}>
+          <span className={`text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] shrink-0 ${theme.accentEmeraldText}`}>
             League Progress
           </span>
 
           <div className="space-y-3 my-auto">
             {/* League Budget Progress Bar (Surfaces leagueSpentPercent) */}
             <div>
-              <div className="flex items-baseline justify-between gap-2 text-xs font-bold mb-1">
+              <div className="flex items-baseline justify-between gap-2 text-xs 2xl:text-sm font-bold mb-1">
                 <span className={theme.mutedText}>League Purse Spent</span>
                 <span className={`font-black tabular-nums ${theme.bidderText}`}>{leagueSpentPercent}%</span>
               </div>
-              <div className={`w-full rounded-full h-2 overflow-hidden ${theme.trackBg}`}>
+              <div className={`w-full rounded-full h-2.5 overflow-hidden ${theme.trackBg}`}>
                 <div
                   className="h-full rounded-full bg-[#D99B26] transition-all duration-500"
                   style={{ width: `${leagueSpentPercent}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between text-[11px] font-bold mt-1">
+              <div className="flex items-center justify-between text-xs 2xl:text-sm font-black mt-1">
                 <CurrencyValue value={totalSpent} compact className={theme.bidderText} />
                 <CurrencyValue value={totalRemainingPurse} compact className={theme.bidText} />
               </div>
@@ -305,17 +299,17 @@ export default function TournamentSummaryBreak({
 
             {/* Pool Completion Progress Bar */}
             <div className={`border-t pt-2.5 ${theme.dividerLine || theme.border}`}>
-              <div className="flex items-baseline justify-between gap-2 text-xs font-bold mb-1">
+              <div className="flex items-baseline justify-between gap-2 text-xs 2xl:text-sm font-bold mb-1">
                 <span className={theme.mutedText}>Auction Pool</span>
                 <span className={`font-black tabular-nums ${theme.bidText}`}>{completedPercent}%</span>
               </div>
-              <div className={`w-full rounded-full h-2 overflow-hidden ${theme.trackBg}`}>
+              <div className={`w-full rounded-full h-2.5 overflow-hidden ${theme.trackBg}`}>
                 <div
                   className="h-full rounded-full bg-[#10B981] transition-all duration-500"
                   style={{ width: `${completedPercent}%` }}
                 />
               </div>
-              <span className={`block text-[11px] font-semibold tabular-nums mt-1 ${theme.mutedText}`}>
+              <span className={`block text-xs font-semibold tabular-nums mt-1 ${theme.mutedText}`}>
                 {accurateSold + unsoldCount} of {totalPool} Processed
               </span>
             </div>
@@ -324,10 +318,10 @@ export default function TournamentSummaryBreak({
       </div>
 
       {/* Row 3: Chronological Recently Sold (Non-Icon) + Franchise Spend Bars */}
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-2 shrink-0">
+      <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-2 shrink-0">
         {/* Recently Sold (Strictly Sorted Newest-First by soldAt) */}
-        <div className={`rounded-2xl border p-2.5 lg:p-3 ${theme.surface} ${theme.border}`}>
-          <span className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-1.5 ${theme.mutedText}`}>
+        <div className={`rounded-2xl border p-2.5 lg:p-3.5 ${theme.surface} ${theme.border}`}>
+          <span className={`block text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] mb-1.5 ${theme.mutedText}`}>
             Recently Sold
           </span>
           {recentSold.length > 0 ? (
@@ -353,13 +347,17 @@ export default function TournamentSummaryBreak({
                       objectPosition="50% 20%"
                       roundedClass="rounded-lg"
                       fallbackTextClass="text-xs"
-                      className="w-8 h-8 lg:w-9 lg:h-9 mb-1 shrink-0"
+                      className="w-7 h-7 lg:w-8 lg:h-8 2xl:w-10 2xl:h-10 mb-0.5 shrink-0"
                     />
-                    <h3 className={`text-xs font-black truncate max-w-full ${theme.headingText}`}>{pMeta.name}</h3>
-                    <span className={`text-[10px] font-medium truncate max-w-full ${theme.mutedText}`}>{pMeta.role}</span>
-                    <CurrencyValue value={player.soldPrice || 0} compact className={`text-xs font-black mt-0.5 ${theme.bidText}`} />
+                    <h3 className={`text-[11px] xl:text-xs 2xl:text-sm font-black line-clamp-3 break-words leading-[1.15] max-w-full ${theme.headingText}`}>
+                      {pMeta.name}
+                    </h3>
+                    <span className={`text-[10.5px] xl:text-[11px] 2xl:text-xs font-semibold line-clamp-1 max-w-full mt-0.5 ${theme.mutedText}`}>
+                      {pMeta.role}
+                    </span>
+                    <CurrencyValue value={player.soldPrice || 0} compact className={`text-xs 2xl:text-sm font-black mt-0.5 ${theme.bidText}`} />
                     {buyerShort ? (
-                      <span className={`mt-0.5 text-[10px] font-black uppercase truncate max-w-full ${theme.bidderText}`}>
+                      <span className={`mt-0.5 text-[11px] 2xl:text-xs font-black uppercase truncate max-w-full ${theme.bidderText}`}>
                         {buyerShort}
                       </span>
                     ) : null}
@@ -368,20 +366,20 @@ export default function TournamentSummaryBreak({
               })}
             </div>
           ) : (
-            <p className={`text-xs font-semibold text-center py-3 ${theme.mutedText}`}>No auctioned players sold yet.</p>
+            <p className={`text-sm font-semibold text-center py-3 ${theme.mutedText}`}>No auctioned players sold yet.</p>
           )}
         </div>
 
         {/* Top 5 Franchise Spending */}
-        <div className={`rounded-2xl border p-2.5 lg:p-3 ${theme.surface} ${theme.border}`}>
-          <span className={`block text-[10px] font-black uppercase tracking-[0.2em] mb-1.5 ${theme.mutedText}`}>
+        <div className={`rounded-2xl border p-2.5 lg:p-3.5 ${theme.surface} ${theme.border}`}>
+          <span className={`block text-xs 2xl:text-sm font-black uppercase tracking-[0.18em] mb-1.5 ${theme.mutedText}`}>
             Franchise Spend Leaders
           </span>
           {topFiveSpending.length > 0 ? (
             <div className="space-y-1.5">
               {topFiveSpending.map((team, idx) => (
-                <div key={team._id || team.teamName || idx} className="flex items-center gap-2.5 text-xs">
-                  <span className={`w-4 text-center font-black tabular-nums shrink-0 ${idx === 0 ? theme.accentGoldText : theme.mutedText}`}>
+                <div key={team._id || team.teamName || idx} className="flex items-center gap-2.5 text-xs 2xl:text-sm">
+                  <span className={`w-5 text-center font-black tabular-nums shrink-0 ${idx === 0 ? theme.accentGoldText : theme.mutedText}`}>
                     {idx + 1}
                   </span>
                   <TeamCrestBadge
@@ -390,11 +388,11 @@ export default function TournamentSummaryBreak({
                     shortName={team.shortName}
                     theme={theme}
                     fallbackMode="crest"
-                    sizeClass="w-5 h-5"
+                    sizeClass="w-5 h-5 2xl:w-6 2xl:h-6"
                     roundedClass="rounded"
                     iconClass="w-3 h-3"
                   />
-                  <span className={`font-bold truncate w-24 lg:w-32 shrink-0 ${theme.headingText}`}>
+                  <span className={`font-extrabold truncate w-20 lg:w-28 2xl:w-36 shrink-0 ${theme.headingText}`}>
                     {team.shortName || team.teamName}
                   </span>
                   <div className={`flex-1 h-2.5 rounded-full overflow-hidden ${theme.trackBg}`}>
@@ -410,13 +408,13 @@ export default function TournamentSummaryBreak({
                   <CurrencyValue
                     value={team.spent}
                     compact
-                    className={`font-black min-w-[68px] text-right shrink-0 ${theme.bidText}`}
+                    className={`font-black min-w-[74px] 2xl:min-w-[84px] text-right shrink-0 ${theme.bidText}`}
                   />
                 </div>
               ))}
             </div>
           ) : (
-            <p className={`text-xs font-semibold text-center py-4 ${theme.mutedText}`}>No franchise spend recorded yet.</p>
+            <p className={`text-sm font-semibold text-center py-4 ${theme.mutedText}`}>No franchise spend recorded yet.</p>
           )}
         </div>
       </div>

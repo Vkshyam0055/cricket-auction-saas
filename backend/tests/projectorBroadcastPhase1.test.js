@@ -105,17 +105,53 @@ describe('Projector Broadcast Upgrade — Phase 1: Design Tokens, Stage State & 
     assert.equal(startedNoBid.isBiddingPausedMidBid, false);
     assert.equal(startedNoBid.shouldShowLeadingTeam, false);
 
-    // Pause Bidding before any bid -> returns cleanly to Stage 1 Intro
+    // Before Start Bidding (biddingPaused: false, before any bid) -> Stage 1 Intro
+    const beforeStartIntro = deriveLiveStageState({
+      currentPlayer: basePlayer,
+      liveBid: 2000,
+      liveTeam: '',
+      isAwaitingTeam: false,
+      biddingActive: false,
+      biddingPaused: false,
+      playerStatus: 'bidding'
+    });
+    assert.equal(beforeStartIntro.stagePhase, 'intro');
+    assert.equal(beforeStartIntro.isIntroStage, true);
+    assert.equal(beforeStartIntro.isOrganizerPausedPreBid, false);
+    assert.equal(beforeStartIntro.shouldShowStandby, false);
+
+    // Explicit Organizer Pause after starting bidding but before any bid -> Tournament Overview with AUCTION PAUSED
     const pausedBeforeBid = deriveLiveStageState({
       currentPlayer: basePlayer,
       liveBid: 2000,
       liveTeam: '',
       isAwaitingTeam: false,
       biddingActive: false,
-      playerStatus: 'bidding'
+      biddingPaused: true,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
     });
-    assert.equal(pausedBeforeBid.stagePhase, 'intro');
-    assert.equal(pausedBeforeBid.isIntroStage, true);
+    assert.equal(pausedBeforeBid.stagePhase, 'paused-standby');
+    assert.equal(pausedBeforeBid.isIntroStage, false);
+    assert.equal(pausedBeforeBid.isOrganizerPausedPreBid, true);
+    assert.equal(pausedBeforeBid.standbyReason, 'paused');
+    assert.equal(pausedBeforeBid.shouldShowStandby, true);
+    assert.equal(pausedBeforeBid.suppressResultOverlay, true);
+
+    // Resuming bidding after pre-bid pause -> restores active-bidding Stage 2
+    const resumedBeforeBid = deriveLiveStageState({
+      currentPlayer: basePlayer,
+      liveBid: 2000,
+      liveTeam: '',
+      isAwaitingTeam: false,
+      biddingActive: true,
+      biddingPaused: false,
+      playerStatus: 'bidding',
+      isOperatorOnline: true
+    });
+    assert.equal(resumedBeforeBid.stagePhase, 'active-bidding');
+    assert.equal(resumedBeforeBid.shouldShowStandby, false);
+    assert.equal(resumedBeforeBid.isOrganizerPausedPreBid, false);
 
     // Common BID active (isAwaitingTeam: true) -> Stage 2, team strictly suppressed even if stale liveTeam passed
     const commonBidState = deriveLiveStageState({
@@ -124,6 +160,7 @@ describe('Projector Broadcast Upgrade — Phase 1: Design Tokens, Stage State & 
       liveTeam: 'Stale Team Name',
       isAwaitingTeam: true,
       biddingActive: true,
+      biddingPaused: false,
       playerStatus: 'bidding'
     });
     assert.equal(commonBidState.stagePhase, 'active-bidding');
@@ -131,18 +168,21 @@ describe('Projector Broadcast Upgrade — Phase 1: Design Tokens, Stage State & 
     assert.equal(commonBidState.hasBidActivity, true);
     assert.equal(commonBidState.shouldShowLeadingTeam, false);
 
-    // Pause Bidding mid-auction after Common BID or Team Bid -> stays on Stage 2 (paused-mid-bid), NEVER snaps back to Intro
+    // Pause Bidding mid-auction after Common BID or Team Bid -> stays on Stage 2 (paused-mid-bid) with PAUSED badge, NEVER snaps back to Intro or Standby
     const pausedMidBid = deriveLiveStageState({
       currentPlayer: basePlayer,
       liveBid: 3000,
       liveTeam: 'Alpha Lions',
       isAwaitingTeam: false,
       biddingActive: false,
+      biddingPaused: true,
       playerStatus: 'bidding'
     });
     assert.equal(pausedMidBid.stagePhase, 'paused-mid-bid');
     assert.equal(pausedMidBid.isIntroStage, false);
+    assert.equal(pausedMidBid.isOrganizerPausedPreBid, false);
     assert.equal(pausedMidBid.isBiddingPausedMidBid, true);
+    assert.equal(pausedMidBid.shouldShowStandby, false);
     assert.equal(pausedMidBid.shouldShowLeadingTeam, true);
 
     const pausedMidCommonBid = deriveLiveStageState({
@@ -151,10 +191,13 @@ describe('Projector Broadcast Upgrade — Phase 1: Design Tokens, Stage State & 
       liveTeam: '',
       isAwaitingTeam: true,
       biddingActive: false,
+      biddingPaused: true,
       playerStatus: 'bidding'
     });
     assert.equal(pausedMidCommonBid.stagePhase, 'paused-mid-bid');
     assert.equal(pausedMidCommonBid.isIntroStage, false);
+    assert.equal(pausedMidCommonBid.isBiddingPausedMidBid, true);
+    assert.equal(pausedMidCommonBid.shouldShowStandby, false);
     assert.equal(pausedMidCommonBid.shouldShowLeadingTeam, false);
 
     // SOLD & UNSOLD

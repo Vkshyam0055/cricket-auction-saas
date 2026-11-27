@@ -119,6 +119,7 @@ describe('Projector Broadcast Upgrade — Phase 5: Modular Matte Break Views', (
     assert.equal(topSrc.includes('topBiddings.length}'), false, 'TopBiddingsBreak must never show topBiddings.length as Total Sold');
 
     assert.match(summarySrc, /getAuctionedSoldPlayers/);
+    assert.match(summarySrc, /getAuctionedAveragePrice/);
     assert.match(summarySrc, /getHighestAuctionBid/);
     assert.match(summarySrc, /sortSoldChronological/);
     assert.match(summarySrc, /getAccurateSoldCount/);
@@ -190,5 +191,75 @@ describe('Projector Broadcast Upgrade — Phase 5: Modular Matte Break Views', (
     const resolver = createTeamResolver(teams);
     assert.equal(resolver.resolveTeam('65f1a2b3c4d5e6f708091002')?.teamName, 'Royal Titans');
     assert.equal(resolver.resolveTeam('alpha lions')?.shortName, 'AL');
+  });
+
+  test('5. TournamentSummaryBreak average price excludes Icon players and uses summary.avgPlayerPrice only when raw lists are unavailable', async () => {
+    const { getAuctionedAveragePrice } = await importFrontendModule('components/live-screen/liveStageState.js');
+
+    // Case 1: One SOLD player + one ICON player -> excludes ICON & stale summary.avgPlayerPrice
+    assert.equal(
+      getAuctionedAveragePrice({
+        soldPlayers: [
+          { _id: 's1', name: 'Auction Star', auctionStatus: 'Sold', isIcon: false, soldPrice: 400000 },
+          { _id: 'i1', name: 'Team Icon', auctionStatus: 'Icon', isIcon: true, soldPrice: 900000 }
+        ],
+        summary: { avgPlayerPrice: 650000 }
+      }),
+      400000
+    );
+
+    // Case 2: Only ICON players -> returns ₹0 even if summary.avgPlayerPrice is non-zero
+    assert.equal(
+      getAuctionedAveragePrice({
+        soldPlayers: [
+          { _id: 'i1', name: 'Icon One', auctionStatus: 'Icon', isIcon: true, soldPrice: 500000 }
+        ],
+        summary: { avgPlayerPrice: 500000 }
+      }),
+      0
+    );
+    assert.equal(
+      getAuctionedAveragePrice({
+        players: [
+          { _id: 'i2', name: 'Icon Two', auctionStatus: 'Icon', category: 'Icon', soldPrice: 350000 }
+        ],
+        summary: { avgPlayerPrice: 350000 }
+      }),
+      0
+    );
+
+    // Case 3: Multiple SOLD players with different prices -> calculates rounded auctioned average
+    assert.equal(
+      getAuctionedAveragePrice({
+        soldPlayers: [
+          { _id: 's1', auctionStatus: 'Sold', isIcon: false, soldPrice: 100000 },
+          { _id: 's2', auctionStatus: 'Sold', isIcon: false, soldPrice: 250000 },
+          { _id: 's3', auctionStatus: 'Sold', isIcon: false, soldPrice: 400000 }
+        ],
+        summary: { avgPlayerPrice: 999999 }
+      }),
+      250000
+    );
+    assert.equal(
+      getAuctionedAveragePrice({
+        players: [
+          { _id: 's4', auctionStatus: 'Sold', isIcon: false, soldPrice: 1000 },
+          { _id: 's5', auctionStatus: 'Sold', isIcon: false, soldPrice: 2000 },
+          { _id: 's6', auctionStatus: 'Sold', isIcon: false, soldPrice: 2000 }
+        ]
+      }),
+      1667
+    );
+
+    // Case 4: Empty / unavailable raw player lists -> falls back to summary.avgPlayerPrice (or 0)
+    assert.equal(
+      getAuctionedAveragePrice({
+        soldPlayers: [],
+        players: [],
+        summary: { avgPlayerPrice: 175000 }
+      }),
+      175000
+    );
+    assert.equal(getAuctionedAveragePrice({}), 0);
   });
 });
