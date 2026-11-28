@@ -548,11 +548,11 @@ function SuperAdmin() {
                     <span className="text-sm font-bold text-gray-800">🎥 Live Streaming Studio (OBS / vMix / Prism)</span>
                     <span className="text-xs text-gray-500">Transparent 16:9 broadcast overlay &amp; sponsor controls</span>
                   </div>
-                  <input 
-                    type="checkbox" 
-                    checked={planForm.canLiveStreaming} 
-                    onChange={(e) => setPlanForm({...planForm, canLiveStreaming: e.target.checked})} 
-                    className="w-5 h-5 accent-purple-600 cursor-pointer" 
+                  <input
+                    type="checkbox"
+                    checked={planForm.canLiveStreaming}
+                    onChange={(e) => setPlanForm({...planForm, canLiveStreaming: e.target.checked})}
+                    className="w-5 h-5 accent-purple-600 cursor-pointer"
                   />
                 </label>
               </div>

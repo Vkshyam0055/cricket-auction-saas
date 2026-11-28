@@ -74,15 +74,30 @@ const ensureBroadcastStreamToken = async (tournamentId) => {
   }
 
   const nextToken = generateStreamToken();
-  const updated = await Tournament.findByIdAndUpdate(
-    tournamentId,
+  const updated = await Tournament.findOneAndUpdate(
+    {
+      _id: tournamentId,
+      $or: [
+        { broadcastStreamToken: null },
+        { broadcastStreamToken: '' },
+        { broadcastStreamToken: { $exists: false } }
+      ]
+    },
     { $set: { broadcastStreamToken: nextToken } },
     { returnDocument: 'after' }
   )
     .select('+broadcastStreamToken _id')
     .lean();
 
-  return updated?.broadcastStreamToken || nextToken;
+  if (updated?.broadcastStreamToken && String(updated.broadcastStreamToken).trim()) {
+    return String(updated.broadcastStreamToken).trim();
+  }
+
+  const concurrent = await Tournament.findById(tournamentId)
+    .select('+broadcastStreamToken _id')
+    .lean();
+
+  return String(concurrent?.broadcastStreamToken || nextToken).trim();
 };
 
 const validateBroadcastAccess = async (tournamentId, providedToken) => {

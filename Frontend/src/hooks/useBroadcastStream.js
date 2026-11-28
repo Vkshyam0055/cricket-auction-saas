@@ -66,6 +66,10 @@ export function useBroadcastStream(tournamentId, streamToken) {
   const catalogRefreshTimerRef = useRef(null);
   const isMountedRef = useRef(true);
   const hasConnectedOnceRef = useRef(false);
+  const hasHydratedRef = useRef(false);
+  const initialFetchFailedRef = useRef(false);
+  const isFetchingRef = useRef(false);
+  const pendingConnectRefreshRef = useRef(false);
 
   const clearCatalogTimer = useCallback(() => {
     if (catalogRefreshTimerRef.current) {
@@ -76,6 +80,10 @@ export function useBroadcastStream(tournamentId, streamToken) {
 
   const applyBroadcastSnapshot = useCallback((snapshot, targetKey) => {
     if (!snapshot || !isMountedRef.current) return;
+
+    hasHydratedRef.current = true;
+    initialFetchFailedRef.current = false;
+    pendingConnectRefreshRef.current = false;
 
     const incomingAuctionVer = Number(snapshot.auctionState?.version || 0);
     const shouldUpdateAuction =
@@ -126,6 +134,9 @@ export function useBroadcastStream(tournamentId, streamToken) {
 
   const fetchSnapshot = useCallback(async ({ silent = false } = {}) => {
     if (!validParams) return;
+    isFetchingRef.current = true;
+    let shouldRetryAfterConnect = false;
+
     if (!silent) {
       setState((prev) => ({
         ...prev,
@@ -146,6 +157,13 @@ export function useBroadcastStream(tournamentId, streamToken) {
       applyBroadcastSnapshot(snapshot, streamKey);
     } catch (error) {
       if (!isMountedRef.current) return;
+      if (!hasHydratedRef.current) {
+        initialFetchFailedRef.current = true;
+      }
+      if (pendingConnectRefreshRef.current) {
+        pendingConnectRefreshRef.current = false;
+        shouldRetryAfterConnect = true;
+      }
       const mapped = mapBroadcastStreamError(error);
       setState((prev) => {
         const hasLoadedData = prev.loadedKey === streamKey && Boolean(prev.tournament);
@@ -154,6 +172,12 @@ export function useBroadcastStream(tournamentId, streamToken) {
         }
         return { ...prev, loadedKey: streamKey, isFetching: false, errorCode: mapped.code, errorMessage: mapped.message };
       });
+    } finally {
+      isFetchingRef.current = false;
+    }
+
+    if (shouldRetryAfterConnect && isMountedRef.current) {
+      fetchSnapshot({ silent: true });
     }
   }, [validParams, streamKey, normalizedId, normalizedToken, applyBroadcastSnapshot]);
 
@@ -169,6 +193,10 @@ export function useBroadcastStream(tournamentId, streamToken) {
     lastAuctionVersionRef.current = 0;
     lastConfigVersionRef.current = 0;
     hasConnectedOnceRef.current = false;
+    hasHydratedRef.current = false;
+    initialFetchFailedRef.current = false;
+    isFetchingRef.current = false;
+    pendingConnectRefreshRef.current = false;
     if (!validParams) return undefined;
 
     const socket = io(`${getSocketBaseUrl()}/broadcast`, {
@@ -182,9 +210,15 @@ export function useBroadcastStream(tournamentId, streamToken) {
 
     socket.on('connect', () => {
       if (!isMountedRef.current) return;
-      setConnectionStatus('connected');
-      if (hasConnectedOnceRef.current) fetchSnapshot({ silent: true });
+      const wasConnectedOnce = hasConnectedOnceRef.current;
       hasConnectedOnceRef.current = true;
+      setConnectionStatus('connected');
+
+      if (isFetchingRef.current && !hasHydratedRef.current) {
+        pendingConnectRefreshRef.current = true;
+      } else if (wasConnectedOnce || initialFetchFailedRef.current || !hasHydratedRef.current) {
+        fetchSnapshot({ silent: true });
+      }
     });
 
     socket.on('disconnect', () => {

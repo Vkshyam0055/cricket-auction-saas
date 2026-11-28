@@ -40,9 +40,6 @@ export default function TeamBudgetOverlay({
           ${theme.surfacePanel}
         `}
       >
-        {/* Gold top stripe */}
-        <div className="absolute inset-x-0 top-0 h-1 bg-[#EAB308] rounded-t-2xl hidden" />
-
         <div className="flex items-stretch min-w-0 flex-1">
           {/* Gold left accent bar */}
           <div className="w-1.5 shrink-0 bg-[#EAB308] self-stretch rounded-l-2xl" />
