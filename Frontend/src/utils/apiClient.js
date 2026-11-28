@@ -2,6 +2,7 @@ import axios from 'axios';
 import { isPublicPagePath } from './publicRoutes';
 
 const SESSION_EXPIRED_EVENT = 'session-expired';
+const SESSION_RESTORED_EVENT = 'session-restored';
 
 export const isImpersonating = () => {
   return Boolean(localStorage.getItem('adminToken') || localStorage.getItem('superAdminSession'));
@@ -25,12 +26,14 @@ export const clearAllAuthSessions = () => {
 };
 
 export const restoreSuperAdminSession = () => {
+  let restoredAdminToken = null;
   try {
     const rawSession = localStorage.getItem('superAdminSession');
     const adminSession = rawSession ? JSON.parse(rawSession) : null;
     const adminToken = adminSession?.token || localStorage.getItem('adminToken');
 
     if (adminToken) {
+      restoredAdminToken = adminToken;
       localStorage.setItem('token', adminToken);
       if (adminSession?.organizerName) localStorage.setItem('organizerName', adminSession.organizerName);
       if (adminSession?.organizerPhone) localStorage.setItem('organizerPhone', adminSession.organizerPhone);
@@ -44,6 +47,7 @@ export const restoreSuperAdminSession = () => {
     console.error('Failed to parse superAdminSession:', e);
     const adminToken = localStorage.getItem('adminToken');
     if (adminToken) {
+      restoredAdminToken = adminToken;
       localStorage.setItem('token', adminToken);
     } else {
       localStorage.removeItem('token');
@@ -57,6 +61,21 @@ export const restoreSuperAdminSession = () => {
     localStorage.removeItem('impersonatingRole');
     localStorage.removeItem('impersonatingPlan');
   }
+
+  if (restoredAdminToken) {
+    notifySessionRestored();
+  }
+};
+
+export const notifySessionRestored = () => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SESSION_RESTORED_EVENT));
+  }
+};
+
+export const onSessionRestored = (callback) => {
+  window.addEventListener(SESSION_RESTORED_EVENT, callback);
+  return () => window.removeEventListener(SESSION_RESTORED_EVENT, callback);
 };
 
 export const clearAuthSession = () => {
@@ -137,6 +156,10 @@ export const apiRequest = async ({
   if (token && !requestHeaders.Authorization && !requestHeaders.authorization) {
     requestHeaders.Authorization = 'Bearer ' + token;
   }
+  const authHeader = requestHeaders.Authorization || requestHeaders.authorization || '';
+  const sentToken = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : token;
   const candidates = getApiBaseCandidates();
   for (let i = 0; i < candidates.length; i++) {
     const baseUrl = candidates[i];
@@ -151,7 +174,10 @@ export const apiRequest = async ({
       // But don't clear it immediately, since a token might be valid locally but invalid on PROD.
       if (error?.response?.status === 401 && i === candidates.length - 1) {
         const isPublicPage = typeof window !== 'undefined' && isPublicPagePath(window.location.pathname);
-        if (!skipAuthRedirect && !isPublicPage) {
+        const isAuthPage = typeof window !== 'undefined' && window.location.pathname === '/auth';
+        const activeToken = localStorage.getItem('token');
+        const matchesActiveToken = Boolean(sentToken) && Boolean(activeToken) && activeToken === sentToken;
+        if (!skipAuthRedirect && !isPublicPage && !isAuthPage && matchesActiveToken) {
           clearAuthSession();
         }
       }      

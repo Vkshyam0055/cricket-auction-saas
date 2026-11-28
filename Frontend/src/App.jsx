@@ -28,6 +28,7 @@ import { TournamentContext, TournamentProvider } from './context/TournamentConte
 import { 
   isTokenExpired, 
   onSessionExpired, 
+  onSessionRestored,
   apiRequest, 
   restoreSuperAdminSession, 
   clearAllAuthSessions 
@@ -121,7 +122,20 @@ const SessionExpiryWatcher = () => {
   const location = useLocation();
   const [expired, setExpired] = React.useState(false);
 
-  React.useEffect(() => onSessionExpired(() => setExpired(true)), []);
+  React.useEffect(() => {
+    const unsubscribeExpired = onSessionExpired(() => setExpired(true));
+    const unsubscribeRestored = onSessionRestored(() => setExpired(false));
+    return () => {
+      unsubscribeExpired();
+      unsubscribeRestored();
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (location.pathname === '/auth') {
+      setExpired(false);
+    }
+  }, [location.pathname]);
 
   if (expired && location.pathname !== '/auth') {
     if (isPublicSpectatorRoute(location.pathname) || location.pathname === '/remote-bidding') {
@@ -140,9 +154,10 @@ const SessionExpiryWatcher = () => {
 const Heartbeat = () => {
   const location = useLocation();
   const isPublicSpectator = isPublicSpectatorRoute(location.pathname);
+  const isAuthPage = location.pathname === '/auth';
 
   React.useEffect(() => {
-    if (isPublicSpectator) return undefined;
+    if (isPublicSpectator || isAuthPage) return undefined;
 
     const ping = async () => {
       const token = localStorage.getItem('token');
@@ -163,7 +178,7 @@ const Heartbeat = () => {
     ping();
     const interval = setInterval(ping, 60000);
     return () => clearInterval(interval);
-  }, [isPublicSpectator]);
+  }, [isPublicSpectator, isAuthPage]);
   return null;
 };
 

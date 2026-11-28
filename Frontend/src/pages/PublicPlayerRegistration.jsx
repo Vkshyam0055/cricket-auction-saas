@@ -26,6 +26,7 @@ import { uploadImageToCloudinary } from '../utils/cloudinaryUpload';
 function PublicPlayerRegistration() {
   const { tournamentId } = useParams();
   const fileInputRef = useRef(null);
+  const photoSectionRef = useRef(null);
   const uploadSequenceRef = useRef(0);
 
   const [tournamentDetails, setTournamentDetails] = useState(null);
@@ -58,6 +59,7 @@ function PublicPlayerRegistration() {
   const [photoPreview, setPhotoPreview] = useState('');
   const [lastCroppedBlob, setLastCroppedBlob] = useState(null);
   const [photoUploadError, setPhotoUploadError] = useState('');
+  const [photoValidationError, setPhotoValidationError] = useState('');
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
 
   // Poster Popup State
@@ -169,6 +171,7 @@ function PublicPlayerRegistration() {
     }
 
     setPhotoUploadError('');
+    setPhotoValidationError('');
     const reader = new FileReader();
     reader.onload = () => {
       setRawImageSrc(reader.result);
@@ -215,6 +218,8 @@ function PublicPlayerRegistration() {
     setIsPhotoUploading(true);
     setIsUploading(true);
     setPhotoUploadError('');
+    setPhotoValidationError('');
+    setFormData((prev) => ({ ...prev, photoUrl: '' }));
     setLastCroppedBlob(blob);
     setPhotoPreview(localUrl);
 
@@ -227,6 +232,7 @@ function PublicPlayerRegistration() {
     } catch (err) {
       console.error('Photo upload failed:', err);
       if (sequenceId === uploadSequenceRef.current) {
+        setFormData((prev) => ({ ...prev, photoUrl: '' }));
         setPhotoUploadError('Photo upload failed. Please try again.');
       }
     } finally {
@@ -277,6 +283,16 @@ function PublicPlayerRegistration() {
       return;
     }
 
+    const trimmedPhotoUrl = String(formData.photoUrl || '').trim();
+    if (!trimmedPhotoUrl) {
+      const validationMessage = 'Please upload your player photo before submitting registration.';
+      setPhotoValidationError(validationMessage);
+      photoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      alert(validationMessage);
+      return;
+    }
+
+    setPhotoValidationError('');
     setIsSubmitting(true);
     try {
       await apiRequest({
@@ -284,6 +300,7 @@ function PublicPlayerRegistration() {
         path: `/api/players/public/${tournamentId}/register`,
         data: {
           ...formData,
+          photoUrl: trimmedPhotoUrl,
           customData
         }
       });
@@ -384,7 +401,7 @@ function PublicPlayerRegistration() {
     );
   }
 
-  const hasPhoto = Boolean(formData.photoUrl || photoPreview);
+  const hasUploadedPhoto = Boolean(String(formData.photoUrl || '').trim());
   const hasCustomFields = Boolean(tournamentDetails.customFields && tournamentDetails.customFields.length > 0);
 
   return (
@@ -449,8 +466,8 @@ function PublicPlayerRegistration() {
 
             {/* Visual section checkpoints */}
             <div className="flex items-center space-x-2 text-[11px] font-bold text-slate-500">
-              <span className={`inline-flex items-center gap-1 ${hasPhoto ? 'text-emerald-600' : 'text-slate-700'}`}>
-                {hasPhoto ? <Check className="w-3 h-3 stroke-[3]" /> : '1.'} Photo
+              <span className={`inline-flex items-center gap-1 ${hasUploadedPhoto ? 'text-emerald-600' : 'text-slate-700'}`}>
+                {hasUploadedPhoto ? <Check className="w-3 h-3 stroke-[3]" /> : '1.'} Photo
               </span>
               <span>•</span>
               <span className={`inline-flex items-center gap-1 ${formData.name && formData.mobile ? 'text-emerald-600' : 'text-slate-700'}`}>
@@ -552,7 +569,7 @@ function PublicPlayerRegistration() {
           />
 
           {/* 🌟 1. PLAYER PHOTO SECTION 🌟 */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+          <div ref={photoSectionRef} className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
             <div className="flex items-center space-x-2.5 mb-4">
               <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-sm">
                 <Camera className="w-4 h-4" />
@@ -574,13 +591,13 @@ function PublicPlayerRegistration() {
                   <div className="bg-blue-600 h-full w-2/3 rounded-full animate-pulse"></div>
                 </div>
               </div>
-            ) : hasPhoto ? (
+            ) : hasUploadedPhoto ? (
               /* Photo State B: Photo Uploaded & Cropped Preview */
               <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
                 <div className="flex items-center space-x-3.5">
                   <div className="relative">
                     <img
-                      src={photoPreview || formData.photoUrl}
+                      src={formData.photoUrl || photoPreview}
                       alt="Uploaded Player"
                       className="w-20 h-20 sm:w-22 sm:h-22 rounded-full object-cover border-3 border-white shadow-md"
                     />
@@ -652,20 +669,22 @@ function PublicPlayerRegistration() {
               </div>
             )}
 
-            {/* Photo Upload Error Alert */}
-            {photoUploadError && (
+            {/* Photo Upload / Validation Error Alert */}
+            {(photoUploadError || photoValidationError) && (
               <div className="mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span className="font-semibold">{photoUploadError}</span>
+                  <span className="font-semibold">{photoUploadError || photoValidationError}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRetryPhotoUpload}
-                  className="ml-2 px-2.5 py-1 bg-rose-600 text-white rounded-lg text-xs font-bold hover:bg-rose-700 transition"
-                >
-                  Retry
-                </button>
+                {photoUploadError && (
+                  <button
+                    type="button"
+                    onClick={handleRetryPhotoUpload}
+                    className="ml-2 px-2.5 py-1 bg-rose-600 text-white rounded-lg text-xs font-bold hover:bg-rose-700 transition"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 
@@ -1017,9 +1036,15 @@ function PublicPlayerRegistration() {
 
           {/* 🌟 4. SUBMIT CTA BUTTON & DOUBLE-SUBMIT PROTECTION 🌟 */}
           <div className="pt-2 space-y-3">
+            {!hasUploadedPhoto && !isPhotoUploading && (
+              <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 text-center">
+                Please upload your player photo above to enable registration.
+              </p>
+            )}
+
             <button
               type="submit"
-              disabled={isUploading || isPhotoUploading || isSubmitting}
+              disabled={isUploading || isPhotoUploading || isSubmitting || !hasUploadedPhoto}
               className="w-full py-4 rounded-2xl font-black text-base text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 shadow-lg shadow-blue-600/20 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
             >
               {isSubmitting ? (

@@ -35,7 +35,7 @@ export const TournamentProvider = ({ children }) => {
         const response = await apiRequest({
           path: '/api/tournament',
           headers,
-          skipAuthRedirect: isPublicPagePath(currentPath)
+          skipAuthRedirect: isPublicPagePath(currentPath) || currentPath === '/auth'
         });
         resolvedTournament = response.data || null;
       } catch (error) {

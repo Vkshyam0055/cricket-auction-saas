@@ -53,9 +53,32 @@ router.get('/public/:tournamentId', async (req, res) => {
     } catch (error) { res.status(500).json({ message: 'सर्वर एरर' }); }
 });
 
+const validatePublicRegistrationPhotoUrl = (rawPhotoUrl) => {
+    if (typeof rawPhotoUrl !== 'string') {
+        return { ok: false, message: 'Player photo is required to complete registration.' };
+    }
+    const trimmed = rawPhotoUrl.trim();
+    if (!trimmed || trimmed.toLowerCase().includes('via.placeholder.com')) {
+        return { ok: false, message: 'Player photo is required to complete registration.' };
+    }
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return { ok: false, message: 'Player photo is required to complete registration.' };
+        }
+        return { ok: true, photoUrl: trimmed };
+    } catch {
+        return { ok: false, message: 'Player photo is required to complete registration.' };
+    }
+};
+
 router.post('/public/:tournamentId/register', async (req, res) => {
     try {
         const { tournamentId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(tournamentId)) {
+            return res.status(400).json({ success: false, message: 'Invalid tournament ID.' });
+        }
+
         const tournament = await Tournament.findById(tournamentId).select('_id organizer isRegistrationOpen');
         if (!tournament) return res.status(404).json({ message: 'टूर्नामेंट नहीं मिला' });
 
@@ -68,6 +91,12 @@ router.post('/public/:tournamentId/register', async (req, res) => {
 
         if (tournament.isRegistrationOpen === false) return res.status(403).json({ message: 'रजिस्ट्रेशन बंद है।' });
 
+        const { name, fatherName, age, mobile, city, role, category, basePrice, photoUrl, customData } = req.body || {};
+        const photoValidation = validatePublicRegistrationPhotoUrl(photoUrl);
+        if (!photoValidation.ok) {
+            return res.status(400).json({ success: false, message: photoValidation.message });
+        }
+
         if (policy.playerLimit !== -1) {
             const currentPlayerCount = await Player.countDocuments({ organizer: tournament.organizer });
             if (currentPlayerCount >= policy.playerLimit) {
@@ -77,10 +106,10 @@ router.post('/public/:tournamentId/register', async (req, res) => {
             }
         }
 
-        const { name, fatherName, age, mobile, city, role, category, basePrice, photoUrl, customData } = req.body;
-
         const newPlayer = new Player({
-            name, fatherName, age, mobile, city, role, category, basePrice, photoUrl, customData: customData || {},
+            name, fatherName, age, mobile, city, role, category, basePrice,
+            photoUrl: photoValidation.photoUrl,
+            customData: customData || {},
             source: 'PublicRegistration',
             tournament: tournament._id, organizer: tournament.organizer
         });

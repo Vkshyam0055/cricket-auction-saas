@@ -2,7 +2,7 @@ import React, { useState, useContext, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { TournamentContext } from '../context/TournamentContext'; 
-import { apiRequest } from '../utils/apiClient';
+import { apiRequest, notifySessionRestored } from '../utils/apiClient';
 
 function Auth() {
   const navigate = useNavigate();
@@ -41,11 +41,17 @@ function Auth() {
       if (isLogin) {
         setIsLoading(true);
         const deviceId = localStorage.getItem('deviceId');
-        const res = await apiRequest({ method: 'post', path: '/api/auth/login', data: { 
-            phone, 
+        const res = await apiRequest({
+          method: 'post',
+          path: '/api/auth/login',
+          data: {
+            phone,
             password,
-            deviceId 
-        }});
+            deviceId
+          },
+          skipAuthHeader: true,
+          skipAuthRedirect: true
+        });
         
         // 🌟 FEATURE LOCK LOGIC: यूज़र का प्लान और डेटा मेमोरी में सेव करें 🌟
         localStorage.setItem('token', res.data.token);
@@ -54,6 +60,7 @@ function Auth() {
         localStorage.setItem('organizerPlan', res.data.user.plan || 'Free');
         localStorage.setItem('organizerRole', res.data.user.role || 'Organizer');
         localStorage.setItem('organizerEmail', res.data.user.email || '');
+        notifySessionRestored();
         if (res.data.requiresEmailUpdate) { navigate('/complete-profile-email'); return; }
         
         await fetchTournament();
@@ -72,12 +79,18 @@ function Auth() {
           return;
         }
 
-        await apiRequest({ method: 'post', path: '/api/auth/register', data: { 
-            name, 
-            phone, 
-            email, 
-            password 
-        }});
+        await apiRequest({
+          method: 'post',
+          path: '/api/auth/register',
+          data: {
+            name,
+            phone,
+            email,
+            password
+          },
+          skipAuthHeader: true,
+          skipAuthRedirect: true
+        });
         
         alert("रजिस्ट्रेशन सफल रहा! ✅ कृपया अब अपने नंबर और पासवर्ड से लॉगिन करें।");
         setIsLogin(true); 
