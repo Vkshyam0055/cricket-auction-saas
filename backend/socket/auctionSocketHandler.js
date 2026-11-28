@@ -16,6 +16,7 @@ const {
     emitPublicBiddingState,
     emitPublicBreakSnapshot
 } = require('./publicSocketHandler');
+const { initBroadcastSockets } = require('./broadcastSocketHandler');
 
 const organizerActiveBids = new Map();
 const organizerScreenConfigs = new Map();
@@ -23,6 +24,7 @@ const organizerBreakSnapshots = new Map();
 
 function initAuctionSockets(io) {
     initPublicSockets(io);
+    initBroadcastSockets(io);
 
     io.use((socket, next) => {
         try {

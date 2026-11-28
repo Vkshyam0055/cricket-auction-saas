@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Check,
   Copy,
@@ -7,11 +8,13 @@ import {
   Lock,
   MessageCircle,
   Monitor,
+  Radio,
   Share2,
   Smartphone,
   X
 } from 'lucide-react';
 import { apiRequest } from '../../utils/apiClient';
+import { getEffectivePlanPolicy } from '../../utils/planHelper';
 
 const copyTextWithFallback = async (text) => {
   if (navigator.clipboard?.writeText) {
@@ -33,11 +36,22 @@ export default function LiveScreenShareModal({
   open,
   onClose,
   tournament,
-  onUpdateTournament
+  onUpdateTournament,
+  canLiveStreaming
 }) {
+  const navigate = useNavigate();
   const [copiedTarget, setCopiedTarget] = useState(null);
   const [isTogglingAccess, setIsTogglingAccess] = useState(false);
   const [toggleError, setToggleError] = useState('');
+
+  const resolvedCanLiveStreaming = typeof canLiveStreaming === 'boolean'
+    ? canLiveStreaming
+    : Boolean(
+        getEffectivePlanPolicy(
+          localStorage.getItem('organizerPlan') || 'Free',
+          localStorage.getItem('organizerRole') || 'Organizer'
+        ).canLiveStreaming
+      );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -340,6 +354,52 @@ export default function LiveScreenShareModal({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Option 3: Live Streaming Studio (OBS / vMix / Prism) */}
+          <div className="p-4 rounded-2xl border border-amber-200/90 bg-amber-50/40 space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                <Radio className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900">
+                    Live Streaming Studio
+                  </h3>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900 text-amber-300">
+                    OBS / vMix / Prism
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  YouTube, Facebook &amp; More • OBS / vMix / Prism
+                </p>
+                <p className="text-xs text-slate-600 mt-1">
+                  Professional transparent broadcast graphics for YouTube &amp; Facebook Live via OBS, vMix, or Prism Live Mobile.
+                </p>
+              </div>
+            </div>
+
+            {resolvedCanLiveStreaming ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate('/live-studio');
+                  }}
+                  className="min-h-[38px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open Live Streaming Studio</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-100/80 border border-amber-300 text-amber-900 text-xs font-bold">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Plan Feature Locked — Upgrade your plan to unlock Live Streaming Studio.</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

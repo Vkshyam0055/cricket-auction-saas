@@ -17,6 +17,7 @@ const DEFAULT_PLAN_POLICIES = {
     canLiveScreen: false,
     canCustomFields: false,
     canRemoteBidding: false,
+    canLiveStreaming: true,
     price: 0
   },
   Basic: {
@@ -27,6 +28,7 @@ const DEFAULT_PLAN_POLICIES = {
     canLiveScreen: true,
     canCustomFields: false,
     canRemoteBidding: false,
+    canLiveStreaming: true,
     price: 2999
   },
   Pro: {
@@ -37,6 +39,7 @@ const DEFAULT_PLAN_POLICIES = {
     canLiveScreen: true,
     canCustomFields: true,
     canRemoteBidding: true,
+    canLiveStreaming: true,
     price: 7999
   }
 };
@@ -74,6 +77,7 @@ const getEffectivePlanPolicy = async (planNameOrUser) => {
         canLiveScreen: true,
         canCustomFields: true,
         canRemoteBidding: true,
+        canLiveStreaming: true,
         price: 0
       };
     }
@@ -100,6 +104,7 @@ const getEffectivePlanPolicy = async (planNameOrUser) => {
             canLiveScreen: typeof doc.canLiveScreen === 'boolean' ? doc.canLiveScreen : fallback.canLiveScreen,
             canCustomFields: typeof doc.canCustomFields === 'boolean' ? doc.canCustomFields : fallback.canCustomFields,
             canRemoteBidding: typeof doc.canRemoteBidding === 'boolean' ? doc.canRemoteBidding : fallback.canRemoteBidding,
+            canLiveStreaming: typeof doc.canLiveStreaming === 'boolean' ? doc.canLiveStreaming : fallback.canLiveStreaming,
             price: typeof doc.price === 'number' ? doc.price : fallback.price
           });
         }

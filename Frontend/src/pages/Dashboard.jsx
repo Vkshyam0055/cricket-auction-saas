@@ -261,7 +261,8 @@ function Dashboard() {
           name: organizerName,
           email: organizerEmail,
           phone: localStorage.getItem('organizerPhone'),
-          plan: normalizedPlan
+          plan: normalizedPlan,
+          canLiveStreaming: activePolicy.canLiveStreaming
         }}
         onLogout={handleLogout}
         onNavigate={(key) => {
@@ -270,6 +271,7 @@ function Dashboard() {
             case 'dashboard': navigate('/dashboard'); break;
             case 'tournament-settings': navigate('/tournament-settings'); break;
             case 'view-auction': setShowLiveScreenModal(true); break;
+            case 'live-studio': navigate('/live-studio'); break;
             case 'teams': navigate('/teams'); break;
             case 'players': navigate('/manage-players'); break;
             case 'registration-form': navigate('/registration-settings'); break;
@@ -734,12 +736,13 @@ function Dashboard() {
         onClose={() => setInfoModalType(null)}
       />
 
-      {/* 🌟 Live Screen 2-Option Chooser Modal 🌟 */}
+      {/* 🌟 Live Screen 3-Option Chooser Modal 🌟 */}
       <LiveScreenShareModal
         open={showLiveScreenModal}
         onClose={() => setShowLiveScreenModal(false)}
         tournament={tournament}
         onUpdateTournament={setTournament}
+        canLiveStreaming={activePolicy.canLiveStreaming}
       />
     </div>
   );

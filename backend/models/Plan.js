@@ -58,6 +58,11 @@ const planSchema = new mongoose.Schema(
       required: true,
       default: false
     },
+    canLiveStreaming: {
+      type: Boolean,
+      required: true,
+      default: true
+    },
     features: {
       type: [String],
       default: []

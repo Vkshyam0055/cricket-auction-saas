@@ -169,13 +169,44 @@ const publicHubRateLimitMiddleware = (req, res, next) => {
   next();
 };
 
+// 4. Public Live Broadcast Stream limits:
+// Separate bucket from mobile/projector /hub so venue Wi-Fi spectators cannot throttle OBS/vMix/Prism
+const publicBroadcastIpLimiter = new MemoryRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  message: 'Too many requests to broadcast stream. Please try again shortly.'
+});
+
+const publicBroadcastRateLimitMiddleware = (req, res, next) => {
+  const forwarded = typeof req.headers['x-forwarded-for'] === 'string'
+    ? req.headers['x-forwarded-for'].split(',')[0].trim()
+    : '';
+  const ip = forwarded || req.ip || req.socket?.remoteAddress || 'unknown-ip';
+  const ipKey = `pub_broadcast_ip_${ip}`;
+
+  const ipCheck = publicBroadcastIpLimiter.isRateLimited(ipKey);
+  if (ipCheck.limited) {
+    res.setHeader('Retry-After', ipCheck.retryAfterSeconds);
+    return res.status(429).json({
+      success: false,
+      message: publicBroadcastIpLimiter.message,
+      code: 'RATE_LIMITED',
+      retryAfter: ipCheck.retryAfterSeconds
+    });
+  }
+
+  next();
+};
+
 module.exports = {
   MemoryRateLimiter,
   forgotPasswordIpLimiter,
   forgotPasswordEmailLimiter,
   resetPasswordIpLimiter,
   publicHubIpLimiter,
+  publicBroadcastIpLimiter,
   forgotPasswordMiddleware,
   resetPasswordMiddleware,
-  publicHubRateLimitMiddleware
+  publicHubRateLimitMiddleware,
+  publicBroadcastRateLimitMiddleware
 };

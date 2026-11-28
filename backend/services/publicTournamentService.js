@@ -123,7 +123,8 @@ const computePublicBreakSnapshot = ({ teams = [], players = [] }) => {
   };
 };
 
-const buildPublicSnapshotFromDb = async (tournamentId) => {
+const buildPublicSnapshotFromDb = async (tournamentId, options = {}) => {
+  const ignorePublicDisabled = Boolean(options?.ignorePublicDisabled);
   if (!tournamentId || !mongoose.Types.ObjectId.isValid(tournamentId)) {
     throw publicTournamentError('INVALID_TOURNAMENT_ID', 400, 'Invalid tournament ID.');
   }
@@ -136,7 +137,7 @@ const buildPublicSnapshotFromDb = async (tournamentId) => {
     throw publicTournamentError('TOURNAMENT_NOT_FOUND', 404, 'Tournament not found.');
   }
 
-  if (tournamentDoc.isPublicLiveEnabled === false) {
+  if (!ignorePublicDisabled && tournamentDoc.isPublicLiveEnabled === false) {
     throw publicTournamentError('PUBLIC_LIVE_DISABLED', 403, 'Public live view is currently disabled by the organizer.');
   }
 
@@ -273,6 +274,7 @@ const getPublicTournamentSnapshot = async (tournamentId, options = {}) => {
 module.exports = {
   PUBLIC_CACHE_TTL_MS,
   publicTournamentError,
+  buildPublicSnapshotFromDb,
   getPublicTournamentSnapshot,
   computePublicBreakSnapshot,
   invalidatePublicTournamentCache,

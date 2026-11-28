@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../utils/apiClient';
 
@@ -28,10 +28,11 @@ function SuperAdmin() {
     canPublicRegistration: false,
     canLiveScreen: true,
     canCustomFields: false,
+    canLiveStreaming: true,
     features: ''
   });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
       if (!token) return navigate('/auth');
@@ -46,24 +47,24 @@ function SuperAdmin() {
       setAdminData(userRes.data);
       setPlans(planRes.data);
       setAnalytics(analyticsRes.data);
-    } catch (error) {
+    } catch {
       alert("🔒 Access Denied!");
       navigate('/dashboard');
     } finally {
       setLoading(false);
     }
-  };
+  }, [navigate]);
 
   useEffect(() => {
     fetchData();
-  }, [navigate]);
+  }, [fetchData]);
 
   useEffect(() => {
     const refreshId = setInterval(() => {
       fetchData();
     }, 60000);
     return () => clearInterval(refreshId);
-  }, []);
+  }, [fetchData]);
 
   // --- User Edit Logic ---
   const openEditModal = (user) => {
@@ -90,7 +91,7 @@ function SuperAdmin() {
       alert("यूज़र सफलतापूर्वक अपडेट हो गया!");
       setIsEditModalOpen(false);
       fetchData();
-    } catch (error) { alert("अपडेट फेल!"); }
+    } catch { alert("अपडेट फेल!"); }
   };
 
   // --- Reset Devices Logic ---
@@ -105,7 +106,7 @@ function SuperAdmin() {
       });
       alert("डिवाइस क्लियर कर दिए गए!");
       fetchData();
-    } catch (error) { alert("डिवाइस क्लियर करने में समस्या आई!"); }
+    } catch { alert("डिवाइस क्लियर करने में समस्या आई!"); }
   };
 
   // --- Force Logout Logic ---
@@ -120,7 +121,7 @@ function SuperAdmin() {
       });
       alert("यूज़र को फोर्स-लॉगआउट कर दिया गया!");
       fetchData();
-    } catch (error) { alert("फोर्स लॉगआउट फेल!"); }
+    } catch { alert("फोर्स लॉगआउट फेल!"); }
   };
 
   // --- Impersonate Logic (Act as User) ---
@@ -191,6 +192,7 @@ function SuperAdmin() {
       canPublicRegistration: Boolean(plan.canPublicRegistration),
       canLiveScreen: typeof plan.canLiveScreen === 'boolean' ? plan.canLiveScreen : true,
       canCustomFields: Boolean(plan.canCustomFields),
+      canLiveStreaming: typeof plan.canLiveStreaming === 'boolean' ? plan.canLiveStreaming : true,
       features: Array.isArray(plan.features) ? plan.features.join(', ') : ''
     });
     setIsPlanModalOpen(true);
@@ -209,6 +211,7 @@ function SuperAdmin() {
         canPublicRegistration: Boolean(planForm.canPublicRegistration),
         canLiveScreen: Boolean(planForm.canLiveScreen),
         canCustomFields: Boolean(planForm.canCustomFields),
+        canLiveStreaming: Boolean(planForm.canLiveStreaming),
         features: planForm.features.split(',').map(f => f.trim()).filter(Boolean)
       };
 
@@ -393,6 +396,10 @@ function SuperAdmin() {
                     <span>💳 Custom Fields & UPI QR</span>
                     <span>{plan.canCustomFields ? '✔ ENABLED' : '✖ DISABLED'}</span>
                   </div>
+                  <div className={`text-xs font-bold px-3 py-1.5 rounded-lg flex items-center justify-between ${(typeof plan.canLiveStreaming === 'boolean' ? plan.canLiveStreaming : true) ? 'bg-green-900/30 text-green-300 border border-green-700/50' : 'bg-red-900/20 text-red-400 border border-red-800/40'}`}>
+                    <span>🎥 Live Streaming Studio</span>
+                    <span>{(typeof plan.canLiveStreaming === 'boolean' ? plan.canLiveStreaming : true) ? '✔ ENABLED' : '✖ DISABLED'}</span>
+                  </div>
                 </div>
 
                 <button onClick={() => openPlanModal(plan)} className="w-full bg-purple-600 hover:bg-purple-500 text-white font-black py-4 rounded-2xl transition-all shadow-lg group-hover:scale-105 cursor-pointer">
@@ -533,6 +540,19 @@ function SuperAdmin() {
                     checked={planForm.canCustomFields} 
                     onChange={(e) => setPlanForm({...planForm, canCustomFields: e.target.checked})} 
                     className="w-5 h-5 accent-purple-600 cursor-pointer" 
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-3 rounded-xl bg-white border border-gray-200 shadow-xs cursor-pointer hover:border-purple-300 transition">
+                  <div className="flex flex-col">
+                    <span className="text-sm font-bold text-gray-800">🎥 Live Streaming Studio (OBS / vMix / Prism)</span>
+                    <span className="text-xs text-gray-500">Transparent 16:9 broadcast overlay &amp; sponsor controls</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={planForm.canLiveStreaming}
+                    onChange={(e) => setPlanForm({...planForm, canLiveStreaming: e.target.checked})}
+                    className="w-5 h-5 accent-purple-600 cursor-pointer"
                   />
                 </label>
               </div>

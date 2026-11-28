@@ -10,6 +10,7 @@ export const DEFAULT_PLAN_POLICIES = {
     canLiveScreen: true,
     canCustomFields: false,
     canRemoteBidding: false,
+    canLiveStreaming: true,
   },
   Basic: {
     name: 'Basic',
@@ -20,16 +21,18 @@ export const DEFAULT_PLAN_POLICIES = {
     canLiveScreen: true,
     canCustomFields: false,
     canRemoteBidding: false,
+    canLiveStreaming: true,
   },
   Pro: {
     name: 'Pro',
     teamLimit: -1,
     playerLimit: -1,
-    canViewTeams: true,
     canPublicRegistration: true,
+    canViewTeams: true,
     canLiveScreen: true,
     canCustomFields: true,
     canRemoteBidding: true,
+    canLiveStreaming: true,
   }
 };
 
@@ -77,6 +80,7 @@ export const getEffectivePlanPolicy = (planName = 'Free', role = 'Organizer') =>
       canLiveScreen: true,
       canCustomFields: true,
       canRemoteBidding: true,
+      canLiveStreaming: true,
     };
   }
 
@@ -96,6 +100,7 @@ export const getEffectivePlanPolicy = (planName = 'Free', role = 'Organizer') =>
         canLiveScreen: found.canLiveScreen !== undefined ? Boolean(found.canLiveScreen) : fallback.canLiveScreen,
         canCustomFields: found.canCustomFields !== undefined ? Boolean(found.canCustomFields) : fallback.canCustomFields,
         canRemoteBidding: found.canRemoteBidding !== undefined ? Boolean(found.canRemoteBidding) : fallback.canRemoteBidding,
+        canLiveStreaming: typeof found.canLiveStreaming === 'boolean' ? found.canLiveStreaming : fallback.canLiveStreaming,
       };
     }
   }

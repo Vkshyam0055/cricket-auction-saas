@@ -9,6 +9,8 @@ import ControlPanel from './pages/ControlPanel';
 import LiveScreen from './pages/LiveScreen';
 import PublicProjectorScreen from './pages/PublicProjectorScreen';
 import PublicMobileHub from './pages/PublicMobileHub';
+import BroadcastOverlayScreen from './pages/BroadcastOverlayScreen';
+import LiveStreamingStudio from './pages/LiveStreamingStudio';
 import RemoteBiddingManagement from './pages/RemoteBiddingManagement';
 import RemoteBiddingPublic from './pages/RemoteBiddingPublic';
 import CreateTournament from './pages/CreateTournament';
@@ -226,8 +228,10 @@ function App() {
           <Route path="/remote-bidding" element={<RemoteBiddingPublic />} />
           <Route path="/add-player" element={<ProtectedRoute><AddPlayer /></ProtectedRoute>} />
           <Route path="/teams" element={<ProtectedRoute><Teams /></ProtectedRoute>} />
+          <Route path="/live-studio" element={<ProtectedRoute><LiveStreamingStudio /></ProtectedRoute>} />
           <Route path="/live/:tournamentId" element={<PublicProjectorScreen />} />
           <Route path="/tournament/:tournamentId" element={<PublicMobileHub />} />
+          <Route path="/broadcast/:tournamentId" element={<BroadcastOverlayScreen />} />
           <Route path="/live" element={<LiveScreen />} />
         </Routes>
       </BrowserRouter>
